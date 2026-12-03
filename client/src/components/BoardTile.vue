@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import GameIcon from './GameIcon.vue'
 
 const props = defineProps({
   tile: {
@@ -14,19 +15,32 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  players: {
+    type: Array,
+    required: true,
+  },
+  owners: {
+    type: Object,
+    required: true,
+  },
+  colors: {
+    type: Array,
+    required: true,
+  },
 })
 
 defineEmits(['select'])
 
 const specialIcons = {
-  start: '🚩',
-  chance: '❓',
-  event: '⚡',
-  fee: '💰',
-  transport: '🚆',
-  corner: '🛑',
-  festival: '🏮',
-  challenge: '🎯',
+  start: 'flag',
+  chance: 'gift',
+  event: 'star',
+  tax: 'coin',
+  station: 'train',
+  rest: 'cup',
+  travel: 'plane',
+  festival: 'lantern',
+  challenge: 'cup',
 }
 
 const regionColors = {
@@ -35,27 +49,33 @@ const regionColors = {
   'Miền Nam': '#34745d',
 }
 
-const ownerColors = {
-  'Minh Anh': '#c95442',
-  'Hoàng Nam': '#3b82f6',
-  'Quốc Bảo': '#d29a4d',
-  'Thùy Linh': '#8b5cf6',
-}
-
 const isCity = computed(() => props.tile.kind === 'city')
 const regionColor = computed(() => regionColors[props.tile.region] ?? '#628975')
-const ownerColor = computed(() => ownerColors[props.tile.owner] ?? '#34745d')
+const ownerIndex = computed(() => props.owners[props.tile.id])
+const ownerName = computed(() =>
+  ownerIndex.value === undefined ? props.tile.owner : props.players[ownerIndex.value]?.name,
+)
+const ownerColor = computed(() =>
+  ownerIndex.value === undefined ? '#34745d' : props.colors[ownerIndex.value],
+)
 const displayName = computed(() => props.tile.shortName || props.tile.name)
-const tooltipText = computed(() => props.tile.fullName || props.tile.name)
-const specialIcon = computed(() => {
-  if (props.tile.name === 'Sân bay') return '✈️'
-  if (props.tile.name === 'Bến xe') return '🚌'
-  return specialIcons[props.tile.kind] || '📍'
+const tooltipText = computed(() => {
+  const name = props.tile.fullName || props.tile.name
+  return props.tile.subtitle ? `${name} — ${props.tile.subtitle}` : name
 })
+const specialIcon = computed(() =>
+  props.tile.name === 'Sân bay' ? 'plane' : specialIcons[props.tile.kind] || 'star',
+)
 
 const accessibleLabel = computed(() => {
-  const details = [props.tile.fullName || props.tile.name, props.tile.subtitle, props.tile.price && formatPrice(props.tile.price)]
-  if (props.tile.owner) details.push(`chủ ${props.tile.owner}`)
+  const details = [
+    props.tile.fullName || props.tile.name,
+    props.tile.landmark,
+    props.tile.subtitle,
+    props.tile.price && formatPrice(props.tile.price),
+  ]
+  if (ownerName.value) details.push(`chủ ${ownerName.value}`)
+  if (props.playersHere.length) details.push(`người chơi: ${props.playersHere.map((player) => player.name).join(', ')}`)
   return details.filter(Boolean).join(', ')
 })
 
@@ -73,9 +93,14 @@ function formatCompactPrice(value) {
     class="board-tile"
     :class="[
       `tile--${tile.kind}`,
-      { 'is-selected': selected, 'has-owner': tile.owner, 'has-player': playersHere.length > 0 },
+      { 'is-selected': selected, 'has-owner': ownerName, 'has-player': playersHere.length > 0 },
     ]"
-    :style="{ '--tile-accent': regionColor, '--owner-color': ownerColor }"
+    :style="{
+      '--tile-accent': regionColor,
+      '--owner-color': ownerColor,
+      gridRow: tile.row,
+      gridColumn: tile.column,
+    }"
     type="button"
     :title="tooltipText"
     :aria-label="accessibleLabel"
@@ -86,17 +111,23 @@ function formatCompactPrice(value) {
 
     <template v-if="isCity">
       <div class="tile-top-row">
-        <span class="landmark-icon" aria-hidden="true" title="Địa danh">
-          <svg viewBox="0 0 16 16" fill="none">
-            <path d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5c0 3.2 4.5 8.5 4.5 8.5s4.5-5.3 4.5-8.5A4.5 4.5 0 0 0 8 1.5Z" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="8" cy="6" r="1.4" fill="currentColor" />
-          </svg>
+        <svg
+          v-if="tile.city?.shape"
+          viewBox="0 0 24 24"
+          class="landmark-icon"
+          aria-hidden="true"
+          :title="tile.landmark || 'Địa danh'"
+        >
+          <path :d="tile.city.shape" />
+        </svg>
+        <span v-else class="landmark-icon" aria-hidden="true" :title="tile.landmark || 'Địa danh'">
+          <GameIcon :name="tile.icon || 'home'" />
         </span>
         <span
-          v-if="tile.owner"
+          v-if="ownerName"
           class="owner-dot"
-          :aria-label="`Chủ sở hữu: ${tile.owner}`"
-          :title="`Chủ sở hữu: ${tile.owner}`"
+          :aria-label="`Chủ sở hữu: ${ownerName}`"
+          :title="`Chủ sở hữu: ${ownerName}`"
         ></span>
       </div>
 
@@ -106,32 +137,36 @@ function formatCompactPrice(value) {
       </div>
 
       <div class="tile-bottom-row">
-        <div v-if="playersHere.length" class="player-tokens">
-          <span
-            v-for="p in playersHere"
-            :key="p.name"
-            class="player-token"
-            :style="{ background: p.hex }"
-            :title="p.name"
-          >{{ p.symbol }}</span>
-        </div>
         <span v-if="tile.price" class="tile-price">{{ formatCompactPrice(tile.price) }}</span>
+        <div v-if="playersHere.length" class="player-tokens" aria-label="Quân cờ trong ô">
+          <span
+            v-for="player in playersHere"
+            :key="player.name"
+            class="player-token"
+            :style="{ background: player.color }"
+            :title="player.name"
+          >
+            <GameIcon :name="player.token" class="player-token-icon" />
+          </span>
+        </div>
       </div>
     </template>
 
     <template v-else>
       <div class="special-body">
-        <span class="special-icon" aria-hidden="true">{{ specialIcon }}</span>
+        <GameIcon :name="specialIcon" class="special-icon" />
         <strong class="tile-name tile-name--special">{{ displayName }}</strong>
       </div>
-      <div v-if="playersHere.length" class="player-tokens">
+      <div v-if="playersHere.length" class="player-tokens" aria-label="Quân cờ trong ô">
         <span
-          v-for="p in playersHere"
-          :key="p.name"
+          v-for="player in playersHere"
+          :key="player.name"
           class="player-token"
-          :style="{ background: p.hex }"
-          :title="p.name"
-        >{{ p.symbol }}</span>
+          :style="{ background: player.color }"
+          :title="player.name"
+        >
+          <GameIcon :name="player.token" class="player-token-icon" />
+        </span>
       </div>
     </template>
   </button>
@@ -197,15 +232,15 @@ function formatCompactPrice(value) {
 }
 
 .landmark-icon {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
   color: var(--tile-accent);
-}
-
-.landmark-icon svg {
-  width: 100%;
-  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .owner-dot {
@@ -219,6 +254,7 @@ function formatCompactPrice(value) {
 
 .tile-middle {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -257,7 +293,7 @@ function formatCompactPrice(value) {
   max-width: 100%;
 }
 
-@container (max-height: 68px) {
+@container (max-height: 76px) {
   .tile-subtitle {
     display: none;
   }
@@ -268,7 +304,7 @@ function formatCompactPrice(value) {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -291,37 +327,47 @@ function formatCompactPrice(value) {
 }
 
 .special-icon {
-  font-size: clamp(12px, 18cqw, 16px);
-  line-height: 1;
+  width: clamp(12px, 18cqw, 16px);
+  height: clamp(12px, 18cqw, 16px);
+  color: var(--tile-accent, #66816d);
 }
 
 .player-tokens {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  flex-wrap: wrap;
+  gap: 1px;
+  flex-wrap: nowrap;
+  min-height: 12px;
+  flex-shrink: 0;
 }
 
 .player-token {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
   border-radius: 50%;
-  color: #fff;
-  font-size: 7.5px;
-  font-weight: 700;
   border: 1px solid #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+
+.player-token-icon {
+  width: 8px;
+  height: 8px;
+  color: #fff;
+  stroke-width: 2;
 }
 
 .tile--start {
   background: #eaf4e8;
 }
 
-.tile--corner {
+.tile--corner,
+.tile--rest,
+.tile--travel {
   background: #f5efe0;
 }
 
@@ -341,11 +387,13 @@ function formatCompactPrice(value) {
   background: #fdf2f0;
 }
 
-.tile--fee {
+.tile--fee,
+.tile--tax {
   background: #f7f3eb;
 }
 
-.tile--transport {
+.tile--transport,
+.tile--station {
   background: #eef3f7;
 }
 </style>

@@ -1,9 +1,10 @@
 <script setup>
+import { computed } from 'vue'
 import BoardTile from './BoardTile.vue'
 import GameIcon from './GameIcon.vue'
 import Landscape from './Landscape.vue'
 
-defineProps({
+const props = defineProps({
   tiles: {
     type: Array,
     required: true,
@@ -13,10 +14,6 @@ defineProps({
     required: true,
   },
   owners: {
-    type: Object,
-    required: true,
-  },
-  buildings: {
     type: Object,
     required: true,
   },
@@ -31,6 +28,10 @@ defineProps({
   turn: {
     type: Number,
     required: true,
+  },
+  selected: {
+    type: Number,
+    default: null,
   },
   dice: {
     type: Array,
@@ -48,6 +49,16 @@ defineProps({
 
 const emit = defineEmits(['roll', 'select', 'preview', 'close-preview'])
 
+const playersAtTile = computed(() => {
+  const grouped = new Map()
+  props.players.forEach((player, index) => {
+    const players = grouped.get(player.pos) ?? []
+    players.push({ name: player.name, token: player.token, color: props.colors[index] })
+    grouped.set(player.pos, players)
+  })
+  return grouped
+})
+
 const dotPositions = {
   1: [4],
   2: [0, 8],
@@ -60,17 +71,17 @@ const dotPositions = {
 
 <template>
   <section class="min-w-0">
-    <div class="mb-4 flex items-center justify-between gap-2">
+    <div class="mb-2 flex h-5 items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <span class="h-2 w-2 rounded-full bg-[#54846a]"></span>
-        <h2 class="text-sm font-semibold">Hành trình khám phá Việt Nam</h2>
+        <h2 class="text-xs font-semibold">Hành trình khám phá Việt Nam</h2>
       </div>
-      <span class="hidden text-xs text-stone-600 xl:block">40 điểm đến · Vạn cơ hội</span>
+      <span class="hidden text-[11px] text-stone-600 xl:block">40 điểm đến</span>
     </div>
 
-    <div class="rounded-[24px] border border-[#dce1d1] bg-[#e5ebdc] p-2 shadow-[0_8px_30px_#3d513714] xl:p-2.5">
+    <div class="rounded-[20px] border border-[#dce1d1] bg-[#e5ebdc] p-1.5 shadow-[0_8px_30px_#3d513714] xl:p-2">
       <div
-        class="mx-auto grid aspect-[13/9] w-full max-h-[calc(100vh-120px)] min-h-0 min-w-0 grid-cols-[repeat(13,1fr)] grid-rows-[repeat(9,1fr)] gap-[4px]"
+        class="mx-auto grid aspect-[13/9] w-[min(100%,calc((100dvh-160px)*13/9))] max-h-[calc(100dvh-160px)] min-h-0 min-w-0 grid-cols-[repeat(13,1fr)] grid-rows-[repeat(9,1fr)] gap-[4px]"
       >
         <div
           style="grid-row: 2 / 9; grid-column: 2 / 13"
@@ -90,22 +101,34 @@ const dotPositions = {
             CHUYẾN ĐI CỦA BẠN
           </div>
 
-          <div class="relative z-10 mt-8 text-center">
+          <div class="relative z-10 mt-4 text-center">
             <p class="text-xs font-semibold tracking-[.25em] text-[#78815c]">MỘT VÒNG VIỆT NAM</p>
-            <h2 class="mt-2 text-[clamp(25px,2.9vw,43px)] font-extrabold leading-tight tracking-tight text-[#345f4e]">
+            <h2 class="mt-2 text-[clamp(22px,2.6vw,38px)] font-extrabold leading-tight tracking-tight text-[#345f4e]">
               Đi để khám phá.<br />
               <span class="text-[#bb6342]">Đầu tư để vươn xa.</span>
             </h2>
             <div class="mx-auto mt-4 h-px w-16 bg-[#c9d3b9]"></div>
           </div>
 
-          <div class="relative z-10 mt-5 rounded-full border border-white bg-[#fffdf4]/90 px-4 py-2 text-sm font-medium">
+          <div class="relative z-10 mt-3 rounded-full border border-white bg-[#fffdf4]/90 px-4 py-2 text-sm font-medium">
             Lượt của
             <span :style="{ color: colors[turn] }" class="font-bold">{{ active.name }}</span>
             <span class="ml-1 inline-block h-2 w-2 rounded-full bg-[#bd7250]"></span>
           </div>
 
-          <div class="relative z-10 mt-5 flex gap-5" aria-label="Kết quả xúc xắc">
+          <p
+            v-if="phase === 'rolling' || phase === 'done'"
+            aria-live="polite"
+            class="relative z-20 mt-2 rounded-full bg-[#fffdf4]/95 px-3 py-1 text-xs font-semibold text-[#345f4e] shadow-sm"
+          >
+            {{
+              phase === 'rolling'
+                ? `${turn === 0 ? 'Bạn' : active.name} đang tới điểm dừng mới…`
+                : `${turn === 0 ? 'Bạn' : active.name} đã tới ${tiles.find((tile) => tile.id === active.pos)?.name ?? ''}`
+            }}
+          </p>
+
+          <div class="relative z-10 mt-3 flex gap-5" aria-label="Kết quả xúc xắc">
             <div
               v-for="(value, dieIndex) in dice"
               :key="dieIndex"
@@ -122,29 +145,19 @@ const dotPositions = {
             </div>
           </div>
 
-          <p v-if="phase !== 'idle'" aria-live="polite" class="relative z-10 mt-3 text-xs text-[#596b52]">
-            {{
-              phase === 'rolling'
-                ? 'Đang vi vu đến điểm dừng mới…'
-                : `Bạn đã tới ${active.pos >= 0 ? tiles.find((tile) => tile.id === active.pos)?.name : ''}`
-            }}
-          </p>
-
-          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[35%]">
-            <Landscape />
+          <div class="pointer-events-none absolute bottom-0 right-0 z-0 h-[24%] w-[40%] opacity-25">
+            <Landscape :sun="false" />
           </div>
-          <span class="absolute bottom-3 right-4 text-xs font-medium tracking-[.15em] text-[#2a5d4b]">
-            VIỆT NAM, MÌNH ĐI NHÉ!
-          </span>
         </div>
 
         <BoardTile
           v-for="tile in tiles"
           :key="tile.id"
           :tile="tile"
+          :selected="selected === tile.id"
+          :players-here="playersAtTile.get(tile.id) || []"
           :players="players"
           :owners="owners"
-          :buildings="buildings"
           :colors="colors"
           @select="emit('select', $event)"
           @preview="emit('preview', $event)"
@@ -153,7 +166,7 @@ const dotPositions = {
       </div>
     </div>
 
-    <div class="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-stone-600">
+    <div class="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-stone-600">
       <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#cf6b5c]"></span>Miền Bắc</span>
       <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#ddb451]"></span>Miền Trung</span>
       <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#69a88c]"></span>Miền Nam</span>
