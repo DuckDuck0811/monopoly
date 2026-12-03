@@ -6,6 +6,9 @@ import GameIcon from './components/GameIcon.vue'
 import GameModal from './components/GameModal.vue'
 import Landscape from './components/Landscape.vue'
 import TileDetails from './components/TileDetails.vue'
+import LobbyEntry from './components/LobbyEntry.vue'
+import LobbyRoom from './components/LobbyRoom.vue'
+import { useLobby } from './composables/useLobby.js'
 import { arrangeBoardTiles } from './utils/arrangeTiles.js'
 
 const colors = ['#d45d47', '#258c80', '#d69a30', '#7276b0']
@@ -36,6 +39,50 @@ const specialKindsByName = {
 }
 const control =
   'min-h-11 rounded-xl transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+
+const {
+  room,
+  players: lobbyPlayers,
+  currentUser,
+  isHost,
+  canStart,
+  startDisabledReason,
+  createRoom,
+  joinRoom,
+  addBot,
+  removeBot,
+  toggleReady,
+  startGame: startLobbyGame,
+  leaveToEntry,
+  backToLobby,
+} = useLobby()
+
+const lobbyTokens = ['hat', 'bike', 'boat', 'lantern']
+
+function handleCreateRoom(name) {
+  createRoom(name)
+}
+
+function handleJoinRoom({ code, name, onError }) {
+  const res = joinRoom(code, name)
+  if (!res.ok && onError) {
+    onError(res.error)
+  }
+}
+
+function handleStartFromLobby() {
+  if (!startLobbyGame()) return
+  players.value = lobbyPlayers.value.map((lp, index) => ({
+    name: lp.name,
+    initials: lp.initials,
+    cash: 12800000,
+    pos: 0,
+    token: lobbyTokens[index % lobbyTokens.length],
+    label: lp.isHost ? 'Bạn' : lp.type === 'bot' ? 'Bot' : 'Người chơi',
+    isBot: lp.type === 'bot',
+    skip: false,
+  }))
+}
 
 const tiles = ref([])
 const loading = ref(true)
@@ -495,7 +542,28 @@ onBeforeUnmount(() => {
       </button>
     </nav>
 
-    <main class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 lg:py-3 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
+    <LobbyEntry
+      v-if="room.status === 'entry'"
+      @create-room="handleCreateRoom"
+      @join-room="handleJoinRoom"
+    />
+
+    <LobbyRoom
+      v-else-if="room.status === 'lobby'"
+      :room="room"
+      :players="lobbyPlayers"
+      :current-user="currentUser"
+      :is-host="isHost"
+      :can-start="canStart"
+      :start-disabled-reason="startDisabledReason"
+      @add-bot="addBot"
+      @remove-bot="removeBot"
+      @toggle-ready="toggleReady"
+      @start-game="handleStartFromLobby"
+      @leave-room="leaveToEntry"
+    />
+
+    <main v-else class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 lg:py-3 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
       <aside :class="mobileTab === 'players' ? 'block' : 'hidden'" class="min-w-0 lg:block">
         <div class="mb-5 flex items-center justify-between">
           <h2 class="text-base font-bold">Nhà đầu tư</h2>
@@ -515,6 +583,14 @@ onBeforeUnmount(() => {
               <span class="ml-auto">•••</span>
             </div>
             <div class="flex items-center gap-3">
+        <button
+          v-if="room.status === 'playing'"
+          type="button"
+          class="rounded-xl border border-[#d5dfd0] bg-[#f4f7f0] px-3 py-2 text-xs font-semibold text-[#2f493b] hover:bg-[#e8eee1]"
+          @click="backToLobby"
+        >
+          Về phòng chờ
+        </button>
               <div
                 :style="{ backgroundColor: `${colors[index]}20`, color: colors[index] }"
                 class="flex h-11 w-11 items-center justify-center rounded-full border border-white text-sm font-bold"
