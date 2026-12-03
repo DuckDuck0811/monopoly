@@ -1,5 +1,31 @@
 <script setup>
-import { boardTiles } from '../data/boardTiles.js'
+import { onMounted, ref } from 'vue'
+
+const boardTiles = ref([])
+const loading = ref(true)
+const errorMessage = ref('')
+
+async function loadBoard() {
+  loading.value = true
+  errorMessage.value = ''
+
+  try {
+    const response = await fetch('/api/board/tiles')
+
+    if (!response.ok) {
+      throw new Error(`Board request failed with status ${response.status}`)
+    }
+
+    boardTiles.value = await response.json()
+  } catch (error) {
+    console.error('Failed to load board tiles:', error)
+    errorMessage.value = 'Không tải được bàn cờ. Kiểm tra backend và PostgreSQL rồi thử lại.'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadBoard)
 </script>
 
 <template>
@@ -8,6 +34,11 @@ import { boardTiles } from '../data/boardTiles.js'
       <p class="center-kicker">HÀNH TRÌNH KHÁM PHÁ</p>
       <h2>Việt Nam</h2>
       <p class="center-copy">Đi qua các địa danh, đầu tư và xây dựng thành phố của bạn.</p>
+      <p v-if="loading" class="board-state" role="status">Đang tải bàn cờ...</p>
+      <div v-else-if="errorMessage" class="board-state board-state--error" role="alert">
+        <p>{{ errorMessage }}</p>
+        <button type="button" class="retry-button" @click="loadBoard">Thử lại</button>
+      </div>
       <div class="legend" aria-label="Chú giải bàn cờ">
         <span><i class="legend-city"></i>Địa danh</span>
         <span><i class="legend-event"></i>Ô sự kiện</span>
@@ -76,6 +107,36 @@ import { boardTiles } from '../data/boardTiles.js'
   color: #627269;
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.board-state {
+  margin: 0 0 16px;
+  color: #56665c;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.board-state--error p {
+  margin: 0 0 8px;
+}
+
+.retry-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #315d43;
+  border-radius: 8px;
+  background: #315d43;
+  color: #fff;
+  cursor: pointer;
+}
+
+.retry-button:hover {
+  background: #244a34;
+}
+
+.retry-button:focus-visible {
+  outline: 3px solid #e2a84f;
+  outline-offset: 3px;
 }
 
 .legend {

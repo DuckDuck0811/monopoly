@@ -1,4 +1,9 @@
-export const boardTiles = [
+require('dotenv').config();
+
+const { PrismaClient } = require('@prisma/client');
+
+const prisma = new PrismaClient();
+const boardTiles = [
   { id: 0, name: 'Xuất phát', kind: 'start', row: 6, column: 6 },
   { id: 1, name: 'Hà Nội', kind: 'city', row: 6, column: 5 },
   { id: 2, name: 'Cơ hội', kind: 'chance', row: 6, column: 4 },
@@ -19,4 +24,25 @@ export const boardTiles = [
   { id: 17, name: 'Thuế', kind: 'tax', row: 3, column: 6 },
   { id: 18, name: 'Ga tàu', kind: 'station', row: 4, column: 6 },
   { id: 19, name: 'Vịnh Hạ Long', kind: 'city', row: 5, column: 6 },
-]
+];
+
+async function main() {
+  for (const tile of boardTiles) {
+    await prisma.boardTile.upsert({
+      where: { id: tile.id },
+      create: tile,
+      update: tile,
+    });
+  }
+
+  console.log(`Seeded ${boardTiles.length} board tiles.`);
+}
+
+main()
+  .catch((error) => {
+    console.error('Failed to seed board tiles:', error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
