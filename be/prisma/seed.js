@@ -1,33 +1,82 @@
 require('dotenv').config();
 
+const assert = require('node:assert/strict');
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
-const boardTiles = [
-  { id: 0, name: 'Xuất phát', kind: 'start', row: 6, column: 6 },
-  { id: 1, name: 'Hà Nội', kind: 'city', row: 6, column: 5 },
-  { id: 2, name: 'Cơ hội', kind: 'chance', row: 6, column: 4 },
-  { id: 3, name: 'Hải Phòng', kind: 'city', row: 6, column: 3 },
-  { id: 4, name: 'Huế', kind: 'city', row: 6, column: 2 },
-  { id: 5, name: 'Nhà tù', kind: 'corner', row: 6, column: 1 },
-  { id: 6, name: 'Đà Nẵng', kind: 'city', row: 5, column: 1 },
-  { id: 7, name: 'Hội An', kind: 'city', row: 4, column: 1 },
-  { id: 8, name: 'Sự kiện', kind: 'event', row: 3, column: 1 },
-  { id: 9, name: 'Nha Trang', kind: 'city', row: 2, column: 1 },
-  { id: 10, name: 'Bãi đỗ xe', kind: 'corner', row: 1, column: 1 },
-  { id: 11, name: 'Đà Lạt', kind: 'city', row: 1, column: 2 },
-  { id: 12, name: 'TP. Hồ Chí Minh', kind: 'city', row: 1, column: 3 },
-  { id: 13, name: 'Cơ hội', kind: 'chance', row: 1, column: 4 },
-  { id: 14, name: 'Cần Thơ', kind: 'city', row: 1, column: 5 },
-  { id: 15, name: 'Vào tù', kind: 'corner', row: 1, column: 6 },
-  { id: 16, name: 'Phú Quốc', kind: 'city', row: 2, column: 6 },
-  { id: 17, name: 'Thuế', kind: 'tax', row: 3, column: 6 },
-  { id: 18, name: 'Ga tàu', kind: 'station', row: 4, column: 6 },
-  { id: 19, name: 'Vịnh Hạ Long', kind: 'city', row: 5, column: 6 },
+const spaces = [
+  { name: 'Xuất phát', kind: 'start' },
+  { name: 'Cần Thơ', shortName: 'Cần Thơ', subtitle: 'Chợ nổi', kind: 'city', region: 'Miền Nam', price: 1600000 },
+  { name: 'Phú Quốc', shortName: 'Phú Quốc', subtitle: 'Đảo ngọc', kind: 'city', region: 'Miền Nam', price: 2800000, owner: 'Minh Anh' },
+  { name: 'Cơ hội', kind: 'chance' },
+  { name: 'Vũng Tàu', shortName: 'Vũng Tàu', subtitle: 'Biển gần Sài Gòn', kind: 'city', region: 'Miền Nam', price: 1800000 },
+  { name: 'Ga Sài Gòn', kind: 'transport' },
+  { name: 'TP. Hồ Chí Minh', shortName: 'TP. HCM', subtitle: 'Sài Gòn sôi động', kind: 'city', region: 'Miền Nam', price: 3200000, owner: 'Hoàng Nam' },
+  { name: 'Thuế du lịch', kind: 'fee' },
+  { name: 'Tây Ninh', shortName: 'Tây Ninh', subtitle: 'Núi Bà Đen', kind: 'city', region: 'Miền Nam', price: 1400000, owner: 'Quốc Bảo' },
+  { name: 'Bến Tre', shortName: 'Bến Tre', subtitle: 'Xứ dừa', kind: 'city', region: 'Miền Nam', price: 1200000 },
+  { name: 'Trạm dừng', kind: 'corner' },
+  { name: 'Cà Mau', shortName: 'Cà Mau', subtitle: 'Mũi Cà Mau', kind: 'city', region: 'Miền Nam', price: 1400000 },
+  { name: 'Bất ngờ', kind: 'event' },
+  { name: 'Đà Lạt', shortName: 'Đà Lạt', subtitle: 'Hoa · Mát mẻ', kind: 'city', region: 'Miền Trung', price: 2400000, owner: 'Minh Anh' },
+  { name: 'Nha Trang', shortName: 'Nha Trang', subtitle: 'Biển · Tháp Bà', kind: 'city', region: 'Miền Trung', price: 2400000, owner: 'Hoàng Nam' },
+  { name: 'Sân bay', kind: 'transport' },
+  { name: 'Quy Nhơn', shortName: 'Quy Nhơn', subtitle: 'Biển xanh', kind: 'city', region: 'Miền Trung', price: 1800000 },
+  { name: 'Thử thách', kind: 'challenge' },
+  { name: 'Hội An', shortName: 'Hội An', subtitle: 'Phố cổ đèn lồng', kind: 'city', region: 'Miền Trung', price: 2200000, owner: 'Quốc Bảo' },
+  { name: 'Đà Nẵng', shortName: 'Đà Nẵng', subtitle: 'Cầu Rồng', kind: 'city', region: 'Miền Trung', price: 2000000, owner: 'Minh Anh' },
+  { name: 'Lễ hội', kind: 'festival' },
+  {
+    name: 'Huế',
+    shortName: 'Huế',
+    subtitle: 'Cố đô',
+    kind: 'city',
+    region: 'Miền Trung',
+    price: 1800000,
+    description: 'Đại Nội trầm mặc bên dòng Hương, lưu giữ kiến trúc cung đình và nét duyên của vùng đất cố đô.',
+    landmark: 'Đại Nội',
+    specialty: 'Bún bò Huế',
+    effect: 'Thu thêm phí khi có lễ hội.',
+    rentLevels: [270000, 540000, 810000, 1080000],
+  },
+  { name: 'Cơ hội', kind: 'chance' },
+  { name: 'Quảng Bình', shortName: 'Quảng Bình', subtitle: 'Hang Sơn Đoòng', kind: 'city', region: 'Miền Trung', price: 1600000 },
+  { name: 'Ninh Bình', shortName: 'Ninh Bình', subtitle: 'Tràng An', kind: 'city', region: 'Miền Bắc', price: 2000000, owner: 'Hoàng Nam' },
+  { name: 'Ga Hà Nội', kind: 'transport' },
+  { name: 'Hà Nội', shortName: 'Hà Nội', subtitle: 'Phở · Ngàn năm', kind: 'city', region: 'Miền Bắc', price: 3200000, owner: 'Thùy Linh' },
+  { name: 'Bất ngờ', kind: 'event' },
+  { name: 'Hải Phòng', shortName: 'Hải Phòng', subtitle: 'Cảng biển', kind: 'city', region: 'Miền Bắc', price: 2200000 },
+  { name: 'Hạ Long', shortName: 'Hạ Long', subtitle: 'Vịnh di sản', kind: 'city', region: 'Miền Bắc', price: 2800000, owner: 'Thùy Linh' },
+  { name: 'Vi vu Việt Nam', kind: 'corner' },
+  { name: 'Sa Pa', shortName: 'Sa Pa', subtitle: 'Ruộng bậc thang', kind: 'city', region: 'Miền Bắc', price: 2400000, owner: 'Thùy Linh' },
+  { name: 'Cơ hội', kind: 'chance' },
+  { name: 'Hà Giang', shortName: 'Hà Giang', subtitle: 'Cao nguyên đá', kind: 'city', region: 'Miền Bắc', price: 2000000 },
+  { name: 'Thu phí', kind: 'fee' },
+  { name: 'Bến xe', kind: 'transport' },
+  { name: 'Cao Bằng', shortName: 'Cao Bằng', subtitle: 'Thác Bản Giốc', kind: 'city', region: 'Miền Bắc', price: 1600000, owner: 'Thùy Linh' },
+  { name: 'Thử thách', kind: 'challenge' },
+  { name: 'Mộc Châu', shortName: 'Mộc Châu', subtitle: 'Đồi chè · Hoa', kind: 'city', region: 'Miền Bắc', price: 1800000 },
+  { name: 'Bất ngờ', kind: 'event' },
 ];
 
+const positions = [
+  ...Array.from({ length: 11 }, (_, index) => ({ row: 11, column: 11 - index })),
+  ...Array.from({ length: 10 }, (_, index) => ({ row: 10 - index, column: 1 })),
+  ...Array.from({ length: 10 }, (_, index) => ({ row: 1, column: index + 2 })),
+  ...Array.from({ length: 9 }, (_, index) => ({ row: index + 2, column: 11 })),
+];
+
+assert.equal(spaces.length, 40, 'The board must have 40 spaces.');
+assert.equal(positions.length, spaces.length, 'Every space needs a board position.');
+assert.equal(
+  new Set(positions.map(({ row, column }) => `${row}:${column}`)).size,
+  positions.length,
+  'Board positions must be unique.',
+);
+
 async function main() {
-  for (const tile of boardTiles) {
+  for (const [index, space] of spaces.entries()) {
+    const tile = { id: index, ...space, ...positions[index] };
     await prisma.boardTile.upsert({
       where: { id: tile.id },
       create: tile,
@@ -35,7 +84,7 @@ async function main() {
     });
   }
 
-  console.log(`Seeded ${boardTiles.length} board tiles.`);
+  console.log(`Seeded ${spaces.length} board tiles.`);
 }
 
 main()

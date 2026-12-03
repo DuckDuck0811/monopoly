@@ -8,9 +8,19 @@ datasource db {
 }
 
 model BoardTile {
-  id     Int    @id
-  name   String
-  kind   String
-  row    Int
-  column Int
+  id          Int     @id
+  name        String
+  shortName   String?
+  subtitle    String?
+  kind        String
+  region      String?
+  price       Int?
+  owner       String?
+  row         Int
+  column      Int
+  description String?
+  landmark    String?
+  specialty   String?
+  effect      String?
+  rentLevels  Json?
 }
