@@ -1,217 +1,106 @@
 <script setup>
 import { computed } from 'vue'
+import CityArtwork from './CityArtwork.vue'
+import GameIcon from './GameIcon.vue'
 
 const props = defineProps({
   tile: {
     type: Object,
     required: true,
   },
-  selected: {
-    type: Boolean,
-    default: false,
+  players: {
+    type: Array,
+    required: true,
   },
-  currentPlayer: {
-    type: Boolean,
-    default: false,
+  owners: {
+    type: Object,
+    required: true,
+  },
+  buildings: {
+    type: Object,
+    required: true,
+  },
+  colors: {
+    type: Array,
+    required: true,
   },
 })
 
-defineEmits(['select'])
+const emit = defineEmits(['select', 'preview', 'close-preview'])
 
-const kindLabels = {
-  start: 'Xuất phát',
-  city: 'Địa danh',
-  chance: 'Cơ hội',
-  event: 'Bất ngờ',
-  fee: 'Thu phí',
-  transport: 'Di chuyển',
-  corner: 'Điểm dừng',
-  festival: 'Lễ hội',
-  challenge: 'Thử thách',
-}
-
-const regionColors = {
-  'Miền Bắc': '#628975',
-  'Miền Trung': '#d29a4d',
-  'Miền Nam': '#c96f5b',
-}
-
-const regionColor = computed(() => regionColors[props.tile.region] ?? '#628975')
-const displayName = computed(() => props.tile.shortName || props.tile.name)
-const accessibleLabel = computed(() => {
-  const details = [props.tile.name, props.tile.subtitle, props.tile.price && formatPrice(props.tile.price)]
-  if (props.tile.owner) details.push(`chủ ${props.tile.owner}`)
-  return details.filter(Boolean).join(', ')
+const city = computed(() => props.tile.city)
+const ownerIndex = computed(() => props.owners[props.tile.id])
+const occupants = computed(() =>
+  props.players
+    .map((player, index) => ({ ...player, color: props.colors[index] }))
+    .filter((player) => player.pos === props.tile.id),
+)
+const stripColor = computed(() => {
+  if (city.value?.region === 'Bắc') return '#cf6b5c'
+  if (city.value?.region === 'Trung') return '#ddb451'
+  return '#69a88c'
 })
+const isCorner = computed(() => props.tile.id % 10 === 0)
 
-function formatPrice(value) {
-  return `${(value / 1000000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu đồng`
+function showPreview(event) {
+  if (event.pointerType === 'mouse' && city.value) {
+    emit('preview', { id: props.tile.id, element: event.currentTarget })
+  }
 }
 
-function formatCompactPrice(value) {
-  return `${(value / 1000000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`
+function focusPreview(event) {
+  if (city.value) emit('preview', { id: props.tile.id, element: event.currentTarget })
 }
 </script>
 
 <template>
   <button
-    class="board-tile"
-    :class="[
-      `tile--${tile.kind}`,
-      { 'is-selected': selected, 'has-owner': tile.owner, 'has-player': currentPlayer },
-    ]"
-    :style="{ '--tile-accent': regionColor }"
     type="button"
-    :aria-label="accessibleLabel"
-    :aria-pressed="selected"
-    @click="$emit('select')"
+    :aria-label="`${city?.name || tile.shortName || tile.name}${city ? ', ' + city.tagline : ''}${tile.price ? ', ' + tile.price.toLocaleString('vi-VN') + ' đồng' : ''}${ownerIndex !== undefined ? ', chủ ' + players[ownerIndex].name : ''}`"
+    :style="{
+      gridRow: tile.row,
+      gridColumn: tile.column,
+      borderColor: ownerIndex !== undefined ? colors[ownerIndex] : '#dce0d2',
+    }"
+    class="relative flex min-h-11 min-w-0 flex-col items-center justify-center overflow-hidden rounded-[5px] border bg-[#fffdf6] px-[2px] pb-1 pt-1.5 text-center transition hover:z-20 hover:shadow-md focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-teal-700"
+    :class="{ 'bg-[#f6eacf]': isCorner }"
+    @pointerenter="showPreview"
+    @pointerleave="emit('close-preview')"
+    @focus="focusPreview"
+    @blur="emit('close-preview')"
+    @click="emit('select', tile.id)"
   >
-    <span class="tile-accent" aria-hidden="true"></span>
-    <span class="tile-kind">{{ kindLabels[tile.kind] || tile.kind }}</span>
-    <strong class="tile-name">{{ displayName }}</strong>
-    <span v-if="tile.subtitle" class="tile-subtitle">{{ tile.subtitle }}</span>
-    <span v-if="tile.price" class="tile-price">{{ formatCompactPrice(tile.price) }}</span>
+    <span v-if="city" class="absolute inset-x-0 top-0 h-[5px]" :style="{ background: stripColor }"></span>
+    <CityArtwork v-if="city" :city="city" />
+    <GameIcon
+      v-else
+      :name="tile.icon"
+      class="mb-0.5 h-[18px] w-[18px]"
+      :class="{ 'text-[#a4771c]': tile.kind === 'chance', 'text-[#477568]': tile.kind !== 'chance' }"
+    />
+    <span class="w-full truncate font-bold leading-4" :class="city ? 'text-sm tracking-tight' : 'text-xs'">
+      {{ tile.shortName || tile.name }}
+    </span>
+    <span v-if="city" class="w-full truncate text-xs leading-[14px] text-stone-600">{{ city.tagline }}</span>
+    <span v-if="tile.price" class="text-xs leading-[14px] text-stone-600">
+      {{ (tile.price / 1000000).toLocaleString('vi-VN') }} tr
+    </span>
     <span
-      v-if="tile.owner"
-      class="owner-marker"
-      :aria-label="`Chủ sở hữu: ${tile.owner}`"
-      :title="tile.owner"
-    >{{ tile.owner.split(' ').map((part) => part[0]).join('') }}</span>
-    <span v-if="currentPlayer" class="player-marker" aria-label="Quân của Minh Anh">MA</span>
+      v-if="buildings[tile.id]"
+      class="absolute bottom-0 right-0 rounded-tl bg-[#e3ecdc] px-0.5 text-xs text-[#396849]"
+    >
+      {{ '▴'.repeat(buildings[tile.id]) }}
+    </span>
+    <span class="absolute inset-x-0 bottom-0 flex justify-center gap-0.5">
+      <span
+        v-for="player in occupants"
+        :key="player.name"
+        :title="player.name"
+        :style="{ backgroundColor: player.color }"
+        class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-white shadow-md"
+      >
+        <GameIcon :name="player.token" class="h-3.5 w-3.5" />
+      </span>
+    </span>
   </button>
 </template>
-
-<style scoped>
-.board-tile {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  overflow: hidden;
-  padding: 10px 4px 8px;
-  border: 1px solid #e5e5d9;
-  border-radius: 9px;
-  background: #fffefa;
-  color: #35483c;
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
-}
-
-.board-tile:hover {
-  z-index: 2;
-  transform: translateY(-2px);
-  border-color: var(--tile-accent);
-  box-shadow: 0 5px 12px rgb(39 62 45 / 12%);
-}
-
-.board-tile:focus-visible {
-  z-index: 3;
-  outline: 3px solid #b95042;
-  outline-offset: 2px;
-}
-
-.board-tile.is-selected {
-  z-index: 1;
-  border-color: #ba5948;
-  box-shadow: inset 0 0 0 1px #ba5948, 0 3px 9px rgb(48 64 48 / 10%);
-}
-
-.tile-accent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 6px;
-  background: var(--tile-accent);
-}
-
-.tile-kind {
-  color: #879083;
-  font-size: clamp(0.52rem, 0.62vw, 0.66rem);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 1.15;
-  text-transform: uppercase;
-}
-
-.tile-name {
-  max-width: 100%;
-  color: #31443a;
-  font-size: clamp(0.62rem, 0.86vw, 0.83rem);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.tile-subtitle {
-  max-width: 100%;
-  color: #788378;
-  font-size: clamp(0.5rem, 0.64vw, 0.65rem);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.tile-price {
-  color: #4a7659;
-  font-size: clamp(0.58rem, 0.72vw, 0.7rem);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.owner-marker,
-.player-marker {
-  position: absolute;
-  display: grid;
-  width: 21px;
-  height: 21px;
-  place-items: center;
-  border: 2px solid #fffefa;
-  border-radius: 50%;
-  color: #fff;
-  font-size: 0.48rem;
-  font-weight: 800;
-}
-
-.owner-marker {
-  top: 8px;
-  right: 3px;
-  background: #5e7388;
-}
-
-.player-marker {
-  bottom: 3px;
-  left: 3px;
-  background: #bf5847;
-}
-
-.tile--start,
-.tile--corner {
-  background: #f4edda;
-}
-
-.tile--chance,
-.tile--event,
-.tile--festival,
-.tile--challenge {
-  background: #fff7e6;
-}
-
-.tile--fee,
-.tile--transport {
-  background: #eef2ed;
-}
-
-.tile--start .tile-kind,
-.tile--corner .tile-kind {
-  color: #a15b46;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .board-tile {
-    transition: none;
-  }
-}
-</style>

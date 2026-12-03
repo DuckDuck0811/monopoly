@@ -1,348 +1,169 @@
 <script setup>
 import BoardTile from './BoardTile.vue'
+import GameIcon from './GameIcon.vue'
+import Landscape from './Landscape.vue'
 
 defineProps({
   tiles: {
     type: Array,
     required: true,
   },
-  selectedTileId: {
+  players: {
+    type: Array,
+    required: true,
+  },
+  owners: {
+    type: Object,
+    required: true,
+  },
+  buildings: {
+    type: Object,
+    required: true,
+  },
+  colors: {
+    type: Array,
+    required: true,
+  },
+  active: {
+    type: Object,
+    required: true,
+  },
+  turn: {
     type: Number,
-    default: null,
+    required: true,
+  },
+  dice: {
+    type: Array,
+    required: true,
+  },
+  phase: {
+    type: String,
+    required: true,
+  },
+  sound: {
+    type: Boolean,
+    required: true,
   },
 })
 
-defineEmits(['select-tile', 'start-game'])
+const emit = defineEmits(['roll', 'select', 'preview', 'close-preview'])
+
+const dotPositions = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+}
 </script>
 
 <template>
-  <section class="board-column" aria-label="Bàn cờ">
-    <p class="scroll-hint">Trên màn hình nhỏ, vuốt ngang để xem toàn bộ bàn cờ.</p>
-    <div class="board-scroll">
-      <div class="board-grid">
-        <div class="board-center">
-          <div class="journey-copy">
-            <p class="trip-label"><span aria-hidden="true">⌖</span> Chuyến đi của bạn</p>
-            <p class="trip-eyebrow">Một vòng Việt Nam</p>
-            <h2>Đi để khám phá.<br /><span>Đầu tư để vươn xa.</span></h2>
-            <p class="turn-label">Lượt của <strong>Minh Anh</strong></p>
-            <div class="dice-pair" aria-label="Xúc xắc mẫu: 3 và 5">
-              <span class="die">3</span>
-              <span class="die">5</span>
-            </div>
-            <p class="roll-hint">Tung xúc xắc để bắt đầu chuyến đi!</p>
-            <button class="start-button" type="button" @click="$emit('start-game')">
-              Xuất phát
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M4 10h11m-4-4 4 4-4 4" />
-              </svg>
-            </button>
+  <section class="min-w-0">
+    <div class="mb-4 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="h-2 w-2 rounded-full bg-[#54846a]"></span>
+        <h2 class="text-sm font-semibold">Hành trình khám phá Việt Nam</h2>
+      </div>
+      <span class="hidden text-xs text-stone-600 xl:block">40 điểm đến · Vạn cơ hội</span>
+    </div>
+
+    <div class="overflow-x-auto rounded-[24px] border border-[#dce1d1] bg-[#e5ebdc] p-2 shadow-[0_8px_30px_#3d513714] xl:p-2.5">
+      <div class="relative grid aspect-square min-w-[660px] grid-cols-11 grid-rows-11 gap-[3px]">
+        <div
+          style="grid-row: 2 / 11; grid-column: 2 / 11"
+          class="relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-[#d1ddc9] bg-[#eef2e2]"
+        >
+          <svg viewBox="0 0 400 500" aria-hidden="true" class="absolute right-[12%] top-[4%] h-[80%] w-[55%] text-[#d7e2c9]">
+            <path
+              d="m85 15 60 15 30-14 22 36-12 24 35 30-12 25 19 29-4 35 23 40 8 42 31 30 18 45-4 47-29 40-43 27-33 34-27-5 20-40 41-39 17-38-9-31-30-39-24-53-23-38-27-32-16-45-30-14-31-20-25-1-18-29 20-30Z"
+              fill="currentColor"
+            />
+            <circle cx="332" cy="235" r="4" fill="currentColor" />
+            <circle cx="355" cy="325" r="5" fill="currentColor" />
+          </svg>
+
+          <div class="absolute left-5 top-5 flex items-center gap-1.5 text-xs font-medium text-[#647659]">
+            <GameIcon name="pin" class="h-4 w-4" />
+            CHUYẾN ĐI CỦA BẠN
           </div>
 
-          <svg class="vietnam-art" viewBox="0 0 220 360" role="img" aria-label="Minh họa dáng đất Việt Nam">
-            <path d="M95 17 130 27l-9 22 18 18-15 24 11 19-17 20 17 21-18 25 13 23-19 22 7 25-18 21 5 27-23 27 9 23-20 24 5 24-19 22 7 25-17 22 12 20-8 22 19 13 18-18 5-30 20-21-4-24 19-22-5-27 21-23-8-24 19-24-9-24 17-22-12-24 18-22-17-24 15-22-19-24 8-24-21-19 11-22-26-17 4-20-26-8Z" />
-            <path class="vietnam-water" d="M142 100c26 14 43 12 59 6m-68 76c28 11 46 9 65 0m-76 91c26 9 42 5 59-7" />
-            <circle cx="132" cy="74" r="5" />
-            <circle cx="112" cy="201" r="5" />
-            <circle cx="89" cy="309" r="5" />
-          </svg>
-          <p class="board-count">{{ tiles.length }} điểm đến · chọn một ô để xem chi tiết</p>
+          <div class="relative z-10 mt-8 text-center">
+            <p class="text-xs font-semibold tracking-[.25em] text-[#78815c]">MỘT VÒNG VIỆT NAM</p>
+            <h2 class="mt-2 text-[clamp(25px,2.9vw,43px)] font-extrabold leading-tight tracking-tight text-[#345f4e]">
+              Đi để khám phá.<br />
+              <span class="text-[#bb6342]">Đầu tư để vươn xa.</span>
+            </h2>
+            <div class="mx-auto mt-4 h-px w-16 bg-[#c9d3b9]"></div>
+          </div>
+
+          <div class="relative z-10 mt-5 rounded-full border border-white bg-[#fffdf4]/90 px-4 py-2 text-sm font-medium">
+            Lượt của
+            <span :style="{ color: colors[turn] }" class="font-bold">{{ active.name }}</span>
+            <span class="ml-1 inline-block h-2 w-2 rounded-full bg-[#bd7250]"></span>
+          </div>
+
+          <div class="relative z-10 mt-5 flex gap-5" aria-label="Kết quả xúc xắc">
+            <div
+              v-for="(value, dieIndex) in dice"
+              :key="dieIndex"
+              :aria-label="`Xúc xắc ${value} điểm`"
+              class="grid h-16 w-16 grid-cols-3 gap-1.5 rounded-2xl border border-white bg-[#fffdf7] p-3 shadow-[2px_6px_0_#d9cbb5,3px_12px_18px_#64776225]"
+              :class="phase === 'rolling' && sound ? 'motion-safe:animate-bounce' : dieIndex === 0 ? '-rotate-6' : 'rotate-12'"
+            >
+              <span
+                v-for="position in 9"
+                :key="position"
+                class="rounded-full"
+                :class="{ 'bg-[#324f48]': dotPositions[value].includes(position - 1) }"
+              ></span>
+            </div>
+          </div>
+
+          <p aria-live="polite" class="relative z-10 mt-5 text-xs text-[#596b52]">
+            {{
+              phase === 'rolling'
+                ? 'Đang vi vu đến điểm dừng mới…'
+                : phase === 'done'
+                  ? `Bạn đã tới ${active.pos >= 0 ? tiles.find((tile) => tile.id === active.pos)?.name : ''}`
+                  : turn === 0
+                    ? 'Tung xúc xắc để bắt đầu chuyến đi!'
+                    : `Chờ ${active.name} · Bấm tung để chơi hộ`
+            }}
+          </p>
+
+          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[35%]">
+            <Landscape />
+          </div>
+          <span class="absolute bottom-3 right-4 text-xs font-medium tracking-[.15em] text-[#2a5d4b]">
+            VIỆT NAM, MÌNH ĐI NHÉ!
+          </span>
         </div>
 
         <BoardTile
           v-for="tile in tiles"
           :key="tile.id"
           :tile="tile"
-          :selected="tile.id === selectedTileId"
-          :current-player="tile.id === 0"
-          :style="{ gridRow: tile.row, gridColumn: tile.column }"
-          @select="$emit('select-tile', tile.id)"
+          :players="players"
+          :owners="owners"
+          :buildings="buildings"
+          :colors="colors"
+          @select="emit('select', $event)"
+          @preview="emit('preview', $event)"
+          @close-preview="emit('close-preview')"
         />
       </div>
     </div>
 
-    <div class="region-legend" aria-label="Chú giải vùng miền">
-      <span><i class="region-dot region-dot--north"></i>Miền Bắc</span>
-      <span><i class="region-dot region-dot--central"></i>Miền Trung</span>
-      <span><i class="region-dot region-dot--south"></i>Miền Nam</span>
-      <span class="legend-hint">Chọn ô để xem thông tin địa điểm</span>
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-stone-600">
+      <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#cf6b5c]"></span>Miền Bắc</span>
+      <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#ddb451]"></span>Miền Trung</span>
+      <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-sm bg-[#69a88c]"></span>Miền Nam</span>
+      <span class="h-3 border-l border-stone-300"></span>
+      <span class="flex items-center gap-1.5">
+        <GameIcon name="home" class="h-3.5 w-3.5" />
+        Nhấn vào ô để xem chi tiết
+      </span>
     </div>
   </section>
 </template>
-
-<style scoped>
-.board-column {
-  min-width: 0;
-}
-
-.scroll-hint {
-  display: none;
-  margin: 0 0 8px;
-  color: #788378;
-  font-size: 0.75rem;
-}
-
-.board-scroll {
-  overflow-x: auto;
-  padding: 2px 2px 12px;
-  scrollbar-color: #b6c8b7 transparent;
-  scrollbar-width: thin;
-}
-
-.board-grid {
-  position: relative;
-  display: grid;
-  width: min(100%, 900px);
-  min-width: 720px;
-  aspect-ratio: 1;
-  grid-template: repeat(11, minmax(0, 1fr)) / repeat(11, minmax(0, 1fr));
-  gap: 5px;
-  margin: 0 auto;
-  padding: 10px;
-  border: 1px solid #d5dfd0;
-  border-radius: 22px;
-  background: #e8eee1;
-  box-shadow: 0 16px 40px rgb(42 68 48 / 9%);
-}
-
-.board-center {
-  position: relative;
-  display: flex;
-  grid-area: 2 / 2 / 11 / 11;
-  overflow: hidden;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: clamp(18px, 4vw, 48px);
-  border: 1px solid #e1e6d7;
-  border-radius: 18px;
-  background:
-    radial-gradient(ellipse at 87% 45%, rgb(204 220 183 / 60%), transparent 34%),
-    linear-gradient(135deg, #f8f6ec, #edf2e4);
-}
-
-.journey-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 390px;
-}
-
-.trip-label,
-.trip-eyebrow,
-.turn-label,
-.roll-hint,
-.board-count {
-  margin: 0;
-}
-
-.trip-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 20px;
-  color: #647568;
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.trip-label span {
-  color: #63866d;
-  font-size: 1.2rem;
-}
-
-.trip-eyebrow {
-  margin-bottom: 8px;
-  color: #b2604e;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.journey-copy h2 {
-  margin: 0;
-  color: #274c3d;
-  font-family: Georgia, serif;
-  font-size: clamp(1.45rem, 3vw, 2.45rem);
-  line-height: 1.16;
-}
-
-.journey-copy h2 span {
-  color: #b75d4c;
-}
-
-.turn-label {
-  margin-top: 20px;
-  color: #627268;
-  font-size: 0.88rem;
-}
-
-.turn-label strong {
-  color: #2e624b;
-}
-
-.dice-pair {
-  display: flex;
-  gap: 8px;
-  margin-top: 11px;
-}
-
-.die {
-  display: grid;
-  width: 36px;
-  aspect-ratio: 1;
-  place-items: center;
-  border: 1px solid #d6ddd0;
-  border-radius: 9px;
-  background: #fffefa;
-  box-shadow: 0 3px 7px rgb(33 52 38 / 8%);
-  color: #365845;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.roll-hint {
-  margin-top: 8px;
-  color: #758176;
-  font-size: 0.8rem;
-}
-
-.start-button {
-  display: inline-flex;
-  min-height: 46px;
-  align-items: center;
-  gap: 12px;
-  margin-top: 18px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 12px;
-  background: #b95042;
-  box-shadow: 0 6px 14px rgb(185 80 66 / 18%);
-  color: #fff;
-  cursor: pointer;
-  font-weight: 700;
-  transition: background-color 140ms ease, transform 140ms ease;
-}
-
-.start-button:hover {
-  transform: translateY(-1px);
-  background: #a94337;
-}
-
-.start-button:focus-visible {
-  outline: 3px solid #e4a957;
-  outline-offset: 3px;
-}
-
-.start-button svg {
-  width: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.vietnam-art {
-  position: absolute;
-  top: 50%;
-  right: 7%;
-  width: min(28%, 190px);
-  height: 74%;
-  transform: translateY(-50%) rotate(4deg);
-  fill: #d7e3c9;
-  opacity: 0.78;
-}
-
-.vietnam-art .vietnam-water {
-  fill: none;
-  stroke: #f7f4e9;
-  stroke-linecap: round;
-  stroke-width: 3;
-}
-
-.vietnam-art circle {
-  fill: #b07a4d;
-  stroke: #f7f4e9;
-  stroke-width: 3;
-}
-
-.board-count {
-  position: absolute;
-  right: 20px;
-  bottom: 14px;
-  color: #819082;
-  font-size: 0.68rem;
-}
-
-.region-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 22px;
-  padding: 14px 6px 0;
-  color: #657369;
-  font-size: 0.78rem;
-}
-
-.region-legend span:not(.legend-hint) {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.region-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-.region-dot--north {
-  background: #608873;
-}
-
-.region-dot--central {
-  background: #d29a4d;
-}
-
-.region-dot--south {
-  background: #ca6f5c;
-}
-
-.legend-hint {
-  margin-left: auto;
-  color: #879187;
-}
-
-@media (max-width: 700px) {
-  .scroll-hint {
-    display: block;
-  }
-
-  .board-grid {
-    margin-left: 0;
-  }
-
-  .board-center {
-    padding: 20px;
-  }
-
-  .vietnam-art {
-    right: 3%;
-    opacity: 0.45;
-  }
-
-  .legend-hint {
-    width: 100%;
-    margin-left: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .start-button {
-    transition: none;
-  }
-}
-</style>

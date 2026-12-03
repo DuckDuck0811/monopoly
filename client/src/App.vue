@@ -1,32 +1,107 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { cityByName } from './cities.js'
 import GameBoard from './components/GameBoard.vue'
+import GameIcon from './components/GameIcon.vue'
+import GameModal from './components/GameModal.vue'
+import Landscape from './components/Landscape.vue'
 import TileDetails from './components/TileDetails.vue'
 
-const tabs = [
-  { id: 'board', label: 'Bàn cờ' },
-  { id: 'players', label: 'Người chơi' },
-  { id: 'actions', label: 'Hành động' },
+const colors = ['#d45d47', '#258c80', '#d69a30', '#7276b0']
+const initialPlayers = [
+  { name: 'Minh Anh', initials: 'MA', cash: 12800000, pos: 0, token: 'hat', label: 'Bạn', skip: false },
+  { name: 'Hoàng Nam', initials: 'HN', cash: 10200000, pos: 14, token: 'bike', label: 'Nhà đầu tư', skip: false },
+  { name: 'Thùy Linh', initials: 'TL', cash: 14600000, pos: 26, token: 'boat', label: 'Nhà khám phá', skip: false },
+  { name: 'Quốc Bảo', initials: 'QB', cash: 8600000, pos: 8, token: 'lantern', label: 'Lữ khách', skip: false },
 ]
-
-const players = [
-  { name: 'Minh Anh', initials: 'MA', color: 'coral', cash: 6400000, places: 3 },
-  { name: 'Hoàng Nam', initials: 'HN', color: 'blue', cash: 5200000, places: 2 },
-  { name: 'Quốc Bảo', initials: 'QB', color: 'gold', cash: 7100000, places: 2 },
-  { name: 'Thùy Linh', initials: 'TL', color: 'violet', cash: 4800000, places: 4 },
-]
+const playerIndexByName = new Map(initialPlayers.map((player, index) => [player.name, index]))
+const iconsByKind = {
+  start: 'flag',
+  city: 'home',
+  chance: 'gift',
+  event: 'star',
+  tax: 'coin',
+  station: 'train',
+  rest: 'cup',
+  festival: 'lantern',
+  challenge: 'cup',
+  travel: 'plane',
+}
+const specialKindsByName = {
+  'Thuế du lịch': 'tax',
+  'Thu phí': 'tax',
+  'Trạm dừng': 'rest',
+  'Vi vu Việt Nam': 'travel',
+}
+const control =
+  'min-h-11 rounded-xl transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
 
 const tiles = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
-const selectedTileId = ref(null)
-const activeTab = ref('board')
-const utilityPanel = ref('')
-const notice = ref('')
+const players = ref(initialPlayers.map((player) => ({ ...player })))
+const owners = ref({})
+const buildings = ref({ 13: 1, 26: 2, 6: 1 })
+const turn = ref(0)
+const round = ref(1)
+const dice = ref([3, 5])
+const phase = ref('ready')
+const selected = ref(null)
+const hovered = ref(null)
+const card = ref(false)
+const flipped = ref(false)
+const panel = ref(null)
+const sound = ref(true)
+const message = ref('')
+const auction = ref(false)
+const mobileTab = ref('board')
+const logs = ref([
+  { id: 1, text: 'Chào mừng đến với hành trình Việt Nam!', time: 'Bắt đầu' },
+  { id: 2, text: 'Minh Anh mua Đà Nẵng với giá 2.000.000 ₫.', time: '14:30' },
+  { id: 3, text: 'Thùy Linh xây thêm công trình tại Hà Nội.', time: '14:31' },
+])
+const nextLogId = ref(4)
+const hoverTimer = ref(null)
+const timers = []
 
-const selectedTile = computed(
-  () => tiles.value.find((tile) => tile.id === selectedTileId.value) ?? null,
+const savedMessages = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('vietnam-board-chat') || 'null')
+    if (Array.isArray(saved) && saved.every((item) => typeof item === 'string')) return saved
+  } catch {
+    // Chat remains available when browser storage is disabled.
+  }
+  return ['Thùy Linh: Chúc cả nhà một chuyến đi may mắn!']
+})()
+const messages = ref(savedMessages)
+
+const active = computed(() => players.value[turn.value])
+const currentTile = computed(() => tiles.value.find((tile) => tile.id === active.value?.pos) ?? null)
+const selectedTile = computed(() => tiles.value.find((tile) => tile.id === selected.value) ?? null)
+const hoveredTile = computed(() => tiles.value.find((tile) => tile.id === hovered.value?.id) ?? null)
+const isMyTurn = computed(() => turn.value === 0)
+const canBuy = computed(
+  () =>
+    phase.value === 'done' &&
+    currentTile.value?.kind === 'city' &&
+    owners.value[active.value.pos] === undefined,
 )
+
+function normalizeTile(tile) {
+  let kind = specialKindsByName[tile.name] ?? tile.kind
+  if (kind === 'fee') kind = 'tax'
+  if (kind === 'transport') kind = 'station'
+  if (kind === 'corner' && tile.name !== 'Trạm dừng') kind = 'travel'
+  if (tile.name === 'Sân bay') kind = 'station'
+
+  const city = cityByName[tile.shortName] ?? cityByName[tile.name] ?? null
+  return {
+    ...tile,
+    kind,
+    city,
+    icon: tile.name === 'Sân bay' ? 'plane' : iconsByKind[kind] ?? 'star',
+  }
+}
 
 async function loadBoard() {
   loading.value = true
@@ -34,14 +109,19 @@ async function loadBoard() {
 
   try {
     const response = await fetch('/api/board/tiles')
+    if (!response.ok) throw new Error(`Board request failed with status ${response.status}`)
 
-    if (!response.ok) {
-      throw new Error(`Board request failed with status ${response.status}`)
+    const data = await response.json()
+    if (!Array.isArray(data) || data.length !== 40) {
+      throw new Error('The board API must return exactly 40 tiles.')
     }
 
-    tiles.value = await response.json()
-    selectedTileId.value =
-      tiles.value.find((tile) => tile.name === 'Huế')?.id ?? tiles.value[0]?.id ?? null
+    tiles.value = data.map(normalizeTile)
+    owners.value = Object.fromEntries(
+      data
+        .filter((tile) => tile.owner && playerIndexByName.has(tile.owner))
+        .map((tile) => [tile.id, playerIndexByName.get(tile.owner)]),
+    )
   } catch (error) {
     console.error('Failed to load board tiles:', error)
     errorMessage.value = 'Không tải được bàn cờ. Kiểm tra backend và PostgreSQL rồi thử lại.'
@@ -50,150 +130,699 @@ async function loadBoard() {
   }
 }
 
-function showUtilityPanel(panel) {
-  utilityPanel.value = utilityPanel.value === panel ? '' : panel
-}
-
-function startGame() {
-  notice.value = 'Phần luật chơi và tung xúc xắc sẽ được bổ sung tiếp theo.'
-}
-
 function formatMoney(value) {
-  return new Intl.NumberFormat('vi-VN').format(value)
+  return `${new Intl.NumberFormat('vi-VN').format(value)} ₫`
 }
 
-onMounted(loadBoard)
+function compactMoney(value) {
+  return `${(value / 1000000).toLocaleString('vi-VN')} tr`
+}
+
+function ownerName(tileId) {
+  const ownerIndex = owners.value[tileId]
+  return ownerIndex === undefined ? 'Chưa có chủ' : players.value[ownerIndex].name
+}
+
+function ownedCount(playerIndex) {
+  return Object.values(owners.value).filter((ownerIndex) => ownerIndex === playerIndex).length
+}
+
+function addLog(text) {
+  logs.value = [
+    ...logs.value,
+    {
+      id: nextLogId.value++,
+      text,
+      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    },
+  ]
+}
+
+function changeCash(playerIndex, amount) {
+  players.value = players.value.map((player, index) =>
+    index === playerIndex ? { ...player, cash: player.cash + amount } : player,
+  )
+}
+
+function keepPreview() {
+  if (hoverTimer.value !== null) {
+    clearTimeout(hoverTimer.value)
+    hoverTimer.value = null
+  }
+}
+
+function closePreview() {
+  keepPreview()
+  hoverTimer.value = window.setTimeout(() => {
+    hovered.value = null
+    hoverTimer.value = null
+  }, 180)
+}
+
+function preview({ id, element }) {
+  const tile = tiles.value.find((item) => item.id === id)
+  if (!tile?.city) {
+    hovered.value = null
+    return
+  }
+
+  keepPreview()
+  const rect = element.getBoundingClientRect()
+  const width = Math.min(360, window.innerWidth - 24)
+  const x = rect.right + width + 20 < window.innerWidth ? rect.right + 10 : Math.max(12, rect.left - width - 10)
+  const y = Math.max(12, Math.min(rect.top - 100, window.innerHeight - 670))
+  hovered.value = { id, x, y }
+}
+
+function selectTile(tileId) {
+  keepPreview()
+  hovered.value = null
+  auction.value = false
+  selected.value = tileId
+}
+
+function closeSelected() {
+  selected.value = null
+  auction.value = false
+}
+
+function roll() {
+  if (phase.value !== 'ready' || !tiles.value.length) return
+
+  const currentPlayer = active.value
+  const currentTurn = turn.value
+  if (currentPlayer.skip) {
+    players.value = players.value.map((player, index) =>
+      index === currentTurn ? { ...player, skip: false } : player,
+    )
+    phase.value = 'done'
+    addLog(`${currentPlayer.name} nghỉ một lượt tại Trạm dừng.`)
+    return
+  }
+
+  phase.value = 'rolling'
+  const values = [Math.ceil(Math.random() * 6), Math.ceil(Math.random() * 6)]
+  dice.value = values
+  const steps = values[0] + values[1]
+
+  for (let step = 1; step <= steps; step += 1) {
+    timers.push(
+      window.setTimeout(() => {
+        const position = (currentPlayer.pos + step) % tiles.value.length
+        players.value = players.value.map((player, index) =>
+          index === currentTurn ? { ...player, pos: position } : player,
+        )
+
+        if (position === 0) {
+          changeCash(currentTurn, 2000000)
+          addLog(`${currentPlayer.name} qua Xuất phát, nhận 2.000.000 ₫.`)
+        }
+
+        if (step !== steps) return
+
+        const tile = tiles.value.find((item) => item.id === position)
+        phase.value = 'done'
+        addLog(`${currentPlayer.name} tới ${tile.name}.`)
+
+        if (tile.kind === 'city') {
+          selectTile(position)
+          const ownerIndex = owners.value[position]
+          if (ownerIndex !== undefined && ownerIndex !== currentTurn) {
+            const rent = tile.price * 0.15 * (1 + (buildings.value[position] || 0))
+            changeCash(currentTurn, -rent)
+            changeCash(ownerIndex, rent)
+            addLog(`${currentPlayer.name} trả ${formatMoney(rent)} tiền thuê cho ${players.value[ownerIndex].name}.`)
+          }
+        } else if (['chance', 'event', 'challenge'].includes(tile.kind)) {
+          selected.value = null
+          flipped.value = false
+          card.value = true
+        } else if (tile.kind === 'tax') {
+          changeCash(currentTurn, -500000)
+          addLog(`${currentPlayer.name} đóng phí 500.000 ₫.`)
+        } else if (tile.kind === 'festival') {
+          changeCash(currentTurn, 1000000)
+          addLog(`${currentPlayer.name} nhận thưởng Lễ hội 1.000.000 ₫.`)
+        } else if (tile.kind === 'rest') {
+          players.value = players.value.map((player, index) =>
+            index === currentTurn ? { ...player, skip: true } : player,
+          )
+        } else if (tile.kind === 'travel') {
+          selectTile(position)
+        }
+      }, 650 + step * 190),
+    )
+  }
+}
+
+function buy(tileId, bidder = turn.value, offeredPrice = null) {
+  const tile = tiles.value.find((item) => item.id === tileId)
+  const price = offeredPrice ?? tile?.price
+  if (!tile || tile.kind !== 'city' || owners.value[tileId] !== undefined || players.value[bidder].cash < price) return
+
+  owners.value = { ...owners.value, [tileId]: bidder }
+  changeCash(bidder, -price)
+  addLog(
+    `${players.value[bidder].name} ${auction.value ? 'thắng đấu giá' : 'mua'} ${tile.name} với giá ${formatMoney(price)}.`,
+  )
+  closeSelected()
+}
+
+function nextTurn() {
+  if (phase.value !== 'done') return
+  if (turn.value === players.value.length - 1) round.value += 1
+  turn.value = (turn.value + 1) % players.value.length
+  phase.value = 'ready'
+  closeSelected()
+}
+
+function buildSelected() {
+  const tile = selectedTile.value
+  if (!tile || owners.value[tile.id] !== turn.value || (buildings.value[tile.id] || 0) >= 3) return
+
+  buildings.value = { ...buildings.value, [tile.id]: (buildings.value[tile.id] || 0) + 1 }
+  changeCash(turn.value, -tile.price * 0.5)
+  addLog(`${active.value.name} nâng cấp công trình tại ${tile.name}.`)
+}
+
+function travelTo(event) {
+  const position = Number(event.target.value)
+  const destination = tiles.value.find((tile) => tile.id === position)
+  if (!destination) return
+
+  players.value = players.value.map((player, index) =>
+    index === turn.value ? { ...player, pos: position } : player,
+  )
+  addLog(`${active.value.name} bay tới ${destination.name}.`)
+  selected.value = position
+}
+
+function flipCard() {
+  if (flipped.value || !currentTile.value) return
+
+  flipped.value = true
+  const amount =
+    currentTile.value.kind === 'event'
+      ? -300000
+      : currentTile.value.kind === 'challenge'
+        ? 200000
+        : 500000
+  changeCash(turn.value, amount)
+  addLog(`${active.value.name} rút thẻ: ${amount > 0 ? 'nhận' : 'trả'} ${formatMoney(Math.abs(amount))}.`)
+}
+
+function submitMessage() {
+  const text = message.value.trim()
+  if (!text) return
+  messages.value = [...messages.value, `Bạn: ${text}`]
+  message.value = ''
+}
+
+function closeHoverOnEscape(event) {
+  if (event.key === 'Escape') hovered.value = null
+}
+
+function closeHoverOnResize() {
+  hovered.value = null
+}
+
+watch(
+  messages,
+  (value) => {
+    try {
+      localStorage.setItem('vietnam-board-chat', JSON.stringify(value))
+    } catch {
+      // Chat remains usable when browser storage is disabled.
+    }
+  },
+  { deep: true },
+)
+
+onMounted(() => {
+  loadBoard()
+  document.addEventListener('keydown', closeHoverOnEscape)
+  window.addEventListener('resize', closeHoverOnResize)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', closeHoverOnEscape)
+  window.removeEventListener('resize', closeHoverOnResize)
+  keepPreview()
+  timers.forEach(clearTimeout)
+})
 </script>
 
 <template>
-  <div class="game-app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M7 21V4.5a1.5 1.5 0 0 1 1.5-1.5H20l-3.5 4L20 11H8.5A1.5 1.5 0 0 0 7 12.5" />
-          </svg>
-        </span>
-        <span class="brand-name">Bàn cờ <strong>Việt Nam</strong></span>
-      </div>
+  <div class="min-h-screen overflow-x-hidden bg-[#f7f5ee] font-sans text-[#31463d]">
+    <header class="flex h-22 items-center justify-between border-b border-[#e4e6db] bg-[#fffdf8] px-5 lg:px-9">
+      <a href="/" class="flex items-center gap-3" aria-label="Bàn cờ Việt Nam" @click.prevent>
+        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#c9513c] text-[#ffedb9] shadow-sm">
+          <GameIcon name="flag" class="h-7 w-7" />
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight">
+            Bàn cờ <span class="text-[#c6533e]">Việt Nam</span>
+          </h1>
+          <p class="mt-1 hidden text-xs tracking-[.16em] text-stone-600 sm:block">
+            ĐI MUÔN NƠI · XÂY CƠ NGHIỆP
+          </p>
+        </div>
+      </a>
 
-      <div class="topbar-right">
-        <div class="round-counter">
-          <span>Lượt chơi</span>
-          <strong>01 <i>/ 30</i></strong>
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span class="mr-2 hidden items-center gap-2 rounded-full bg-[#edf3e9] px-4 py-2 text-sm font-medium md:flex xl:mr-5">
+          <span class="h-2 w-2 rounded-full bg-[#4d8264]"></span>
+          Phòng bạn bè
+          <span class="ml-2 text-stone-600">#VN2024</span>
+        </span>
+        <div class="mr-1 text-center sm:mr-3">
+          <p class="text-xs text-stone-600">LƯỢT CHƠI</p>
+          <p class="font-bold">{{ round.toString().padStart(2, '0') }} <span class="font-normal text-stone-600">/ 30</span></p>
         </div>
         <button
-          class="icon-button"
           type="button"
-          :aria-expanded="utilityPanel === 'settings'"
           aria-label="Cài đặt"
-          @click="showUtilityPanel('settings')"
+          class="flex w-11 items-center justify-center border border-[#e3e5db] bg-white"
+          :class="control"
+          @click="panel = 'settings'"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
-            <path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" />
-          </svg>
+          <GameIcon name="settings" />
         </button>
         <button
-          class="icon-button"
           type="button"
-          :aria-expanded="utilityPanel === 'chat'"
           aria-label="Mở trò chuyện"
-          @click="showUtilityPanel('chat')"
+          class="flex w-11 items-center justify-center border border-[#e3e5db] bg-white"
+          :class="control"
+          @click="panel = 'chat'"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z" />
-            <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" />
-          </svg>
+          <GameIcon name="chat" />
         </button>
-      </div>
-
-      <div v-if="utilityPanel" class="utility-popover" role="status">
-        <strong>{{ utilityPanel === 'settings' ? 'Cài đặt phòng' : 'Trò chuyện' }}</strong>
-        <p>
-          {{
-            utilityPanel === 'settings'
-              ? 'Thiết lập phòng sẽ có khi phần tạo trận được hoàn thiện.'
-              : 'Trò chuyện nhiều người sẽ được nối sau khi có phòng chơi.'
-          }}
-        </p>
-        <button type="button" @click="utilityPanel = ''">Đóng</button>
       </div>
     </header>
 
-    <nav class="game-tabs" role="tablist" aria-label="Khu vực trò chơi">
+    <nav class="mx-4 mt-4 flex gap-2 lg:hidden" aria-label="Khu vực trò chơi" role="tablist">
       <button
-        v-for="tab in tabs"
+        v-for="tab in [
+          { id: 'board', label: 'Bàn cờ' },
+          { id: 'players', label: 'Người chơi' },
+          { id: 'actions', label: 'Hành động' },
+        ]"
         :key="tab.id"
         type="button"
         role="tab"
-        :aria-selected="activeTab === tab.id"
-        :class="{ 'is-active': activeTab === tab.id }"
-        @click="activeTab = tab.id"
+        :aria-selected="mobileTab === tab.id"
+        :class="[
+          control,
+          'flex-1 px-3 text-sm font-semibold',
+          mobileTab === tab.id ? 'bg-[#2c6656] text-white' : 'bg-white',
+        ]"
+        @click="mobileTab = tab.id"
       >
         {{ tab.label }}
       </button>
     </nav>
 
-    <main class="page-content">
-      <div class="page-title">
-        <span class="title-dot" aria-hidden="true"></span>
-        <h1>Hành trình khám phá Việt Nam</h1>
-      </div>
+    <main class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
+      <aside :class="mobileTab === 'players' ? 'block' : 'hidden'" class="min-w-0 lg:block">
+        <div class="mb-5 flex items-center justify-between">
+          <h2 class="text-base font-bold">Nhà đầu tư</h2>
+          <span class="rounded-md bg-[#e9ede4] px-2 py-1 text-xs font-semibold">4 / 4</span>
+        </div>
 
-      <div v-if="activeTab === 'board'">
-        <div v-if="loading" class="page-state" role="status">Đang tải bàn cờ...</div>
-        <div v-else-if="errorMessage" class="page-state page-state--error" role="alert">
+        <div class="space-y-3">
+          <section
+            v-for="(player, index) in players"
+            :key="player.name"
+            class="relative rounded-2xl border p-4"
+            :class="turn === index ? 'border-[#d68e64] bg-[#fff9ed] shadow-[0_4px_16px_#bd885813]' : 'border-[#e4e6dc] bg-[#fffdf8]'"
+          >
+            <div v-if="turn === index" class="mb-3 flex items-center gap-2 text-xs font-bold text-[#a85632]">
+              <span class="h-1.5 w-1.5 rounded-full bg-[#bc6c42]"></span>
+              ĐANG TỚI LƯỢT
+              <span class="ml-auto">•••</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <div
+                :style="{ backgroundColor: `${colors[index]}20`, color: colors[index] }"
+                class="flex h-11 w-11 items-center justify-center rounded-full border border-white text-sm font-bold"
+              >
+                {{ player.initials }}
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm font-bold">
+                  {{ player.name }} <span v-if="index === 0" class="ml-1 text-xs font-normal text-stone-600">(Bạn)</span>
+                </h3>
+                <p class="mt-1 text-xs text-stone-600">{{ player.label }}</p>
+              </div>
+              <span class="ml-auto" :style="{ color: colors[index] }">
+                <GameIcon :name="player.token" />
+              </span>
+            </div>
+            <div class="mt-4 border-t border-[#e8e7dc] pt-3">
+              <p class="text-lg font-extrabold tracking-tight">{{ formatMoney(player.cash) }}</p>
+              <p class="mt-1 flex items-center gap-1.5 text-xs text-stone-600">
+                <GameIcon name="home" class="h-3.5 w-3.5" />
+                {{ ownedCount(index) }} thành phố sở hữu
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <div class="mt-5 rounded-2xl border border-dashed border-[#d5d9c9] p-4">
+          <div class="mb-2 flex items-center gap-2 text-sm font-bold">
+            <GameIcon name="star" class="h-4 w-4 text-[#ad7c28]" />
+            Mẹo nhỏ trên hành trình
+          </div>
+          <p class="text-sm leading-relaxed text-stone-600">
+            Sở hữu các thành phố cùng miền để tạo nên đế chế du lịch của bạn!
+          </p>
+        </div>
+      </aside>
+
+      <section :class="mobileTab === 'board' ? 'block' : 'hidden'" class="min-w-0 lg:block">
+        <div v-if="loading" class="grid min-h-64 place-items-center rounded-2xl bg-white text-stone-600" role="status">
+          Đang tải bàn cờ…
+        </div>
+        <div v-else-if="errorMessage" class="grid min-h-64 place-content-center gap-3 rounded-2xl bg-white p-6 text-center" role="alert">
           <p>{{ errorMessage }}</p>
-          <button type="button" @click="loadBoard">Thử tải lại</button>
+          <button type="button" class="rounded-xl bg-[#386b58] px-4 py-2 font-semibold text-white" @click="loadBoard">
+            Thử tải lại
+          </button>
         </div>
-        <div v-else class="game-layout">
-          <GameBoard
-            :tiles="tiles"
-            :selected-tile-id="selectedTileId"
-            @select-tile="selectedTileId = $event"
-            @start-game="startGame"
-          />
-          <TileDetails :tile="selectedTile" />
-        </div>
-        <p v-if="notice" class="prototype-notice" role="status">{{ notice }}</p>
-      </div>
+        <GameBoard
+          v-else
+          :tiles="tiles"
+          :players="players"
+          :owners="owners"
+          :buildings="buildings"
+          :colors="colors"
+          :active="active"
+          :turn="turn"
+          :dice="dice"
+          :phase="phase"
+          :sound="sound"
+          @select="selectTile"
+          @preview="preview"
+          @close-preview="closePreview"
+        />
+      </section>
 
-      <section v-else-if="activeTab === 'players'" class="players-view" aria-label="Người chơi">
-        <article
-          v-for="player in players"
-          :key="player.name"
-          class="player-card"
-          :class="`player-card--${player.color}`"
-        >
-          <div class="player-card-heading">
-            <span class="player-avatar" :class="`avatar--${player.color}`">{{ player.initials }}</span>
+      <aside :class="mobileTab === 'actions' ? 'block' : 'hidden'" class="min-w-0 space-y-5 lg:block">
+        <section class="rounded-2xl border border-[#e1e5d9] bg-[#fffdf8] p-5">
+          <h2 class="flex items-center gap-2 font-bold">
+            <GameIcon name="flag" class="h-4 w-4 text-[#a27848]" />
+            Hành động
+          </h2>
+          <div class="mb-4 mt-5 flex items-center gap-2 rounded-xl bg-[#f4efdf] px-3 py-3 text-sm">
+            <span class="h-2 w-2 rounded-full" :style="{ background: colors[turn] }"></span>
+            <span>Lượt của <b>{{ isMyTurn ? 'bạn' : active.name }}</b></span>
+          </div>
+
+          <button
+            type="button"
+            :disabled="phase !== 'ready' || loading"
+            :class="control"
+            class="flex w-full items-center justify-center gap-2 bg-[#c35a42] px-3 py-3 font-bold text-white shadow-[0_3px_0_#a84733]"
+            @click="roll"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7">
+              <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+              <circle cx="8" cy="8" r="1" fill="currentColor"></circle>
+              <circle cx="16" cy="8" r="1" fill="currentColor"></circle>
+              <circle cx="12" cy="12" r="1" fill="currentColor"></circle>
+              <circle cx="8" cy="16" r="1" fill="currentColor"></circle>
+              <circle cx="16" cy="16" r="1" fill="currentColor"></circle>
+            </svg>
+            {{ phase === 'rolling' ? 'Đang di chuyển…' : 'Tung xúc xắc' }}
+          </button>
+          <p class="mb-5 mt-3 text-center text-xs text-stone-600">
+            {{ phase === 'ready' ? 'May mắn đang chờ phía trước!' : `Kết quả: ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]} bước` }}
+          </p>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              :disabled="!canBuy || active.cash < currentTile?.price"
+              :class="control"
+              class="flex items-center justify-center gap-2 border border-[#cedace] bg-[#edf3e8] text-sm font-semibold"
+              @click="buy(currentTile.id)"
+            >
+              <GameIcon name="home" class="h-4 w-4" />
+              Mua
+            </button>
+            <button
+              type="button"
+              :disabled="!canBuy"
+              :class="control"
+              class="border border-[#dedfd5] text-sm font-semibold"
+              @click="nextTurn"
+            >
+              Bỏ qua
+            </button>
+          </div>
+          <button
+            type="button"
+            :disabled="phase !== 'done'"
+            :class="control"
+            class="mt-3 flex w-full items-center justify-center gap-2 bg-[#386b58] text-sm font-semibold text-white"
+            @click="nextTurn"
+          >
+            Kết thúc lượt
+            <GameIcon name="arrow" class="h-4 w-4" />
+          </button>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-[#e1e5d9] bg-[#fffdf8]">
+          <div class="flex items-center justify-between border-b border-[#eeeee5] p-4">
+            <h2 class="flex items-center gap-2 font-bold">
+              <GameIcon name="chat" class="h-4 w-4 text-[#7e8469]" />
+              Nhật ký
+            </h2>
+            <span class="flex items-center gap-1.5 text-xs text-stone-600">
+              <span class="h-1.5 w-1.5 rounded-full bg-[#5d9174]"></span>
+              Trực tiếp
+            </span>
+          </div>
+          <div aria-live="polite" class="flex h-[285px] flex-col-reverse overflow-y-auto px-4">
             <div>
-              <h2>{{ player.name }}</h2>
-              <p>{{ player.name === 'Minh Anh' ? 'Đang tới lượt' : 'Người chơi' }}</p>
+              <div v-for="log in logs" :key="log.id" class="flex gap-3 border-b border-[#eeeee6] py-4 last:border-0">
+                <span
+                  class="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                  :class="log.id % 2 ? 'bg-[#f5ead8] text-[#ac8445]' : 'bg-[#eaf0e3] text-[#5e8068]'"
+                >
+                  <GameIcon :name="log.id % 2 ? 'star' : 'home'" class="h-3 w-3" />
+                </span>
+                <div>
+                  <p class="text-sm leading-relaxed">{{ log.text }}</p>
+                  <p class="mt-1 text-xs text-stone-600">{{ log.time }}</p>
+                </div>
+              </div>
             </div>
           </div>
-          <dl>
-            <div><dt>Tiền mặt</dt><dd>{{ formatMoney(player.cash) }} ₫</dd></div>
-            <div><dt>Địa điểm sở hữu</dt><dd>{{ player.places }}</dd></div>
-          </dl>
-        </article>
-      </section>
-
-      <section v-else class="actions-view" aria-label="Hành động">
-        <div class="actions-card">
-          <span class="action-icon" aria-hidden="true">01</span>
-          <div>
-            <h2>Hành động trong lượt</h2>
-            <p>Tung xúc xắc, di chuyển và xử lý ô đang đứng sẽ được nối với luật game ở bước tiếp theo.</p>
-          </div>
+        </section>
+        <div class="flex items-center justify-center gap-2 text-xs text-stone-600">
+          <span class="h-1.5 w-1.5 rounded-full bg-[#6e9575]"></span>
+          Bản chơi thử · Dữ liệu trong phiên
         </div>
-      </section>
+      </aside>
     </main>
 
-    <footer class="game-footer">
+    <footer class="mx-auto flex max-w-[1544px] flex-wrap items-center justify-between gap-3 border-t border-[#e2e4d8] px-5 py-4 text-xs text-stone-600">
       <span>Mỗi điểm đến, một cơ hội. Mỗi hành trình, một câu chuyện.</span>
-      <span class="footer-pride">Tự hào khám phá Việt Nam</span>
+      <span class="flex items-center gap-2">
+        <GameIcon name="flag" class="h-3.5 w-3.5 text-[#b75942]" />
+        Tự hào khám phá Việt Nam
+      </span>
     </footer>
+
+    <GameModal
+      v-if="selectedTile"
+      :title="auction ? 'Đấu giá thành phố' : selectedTile.name"
+      @close="closeSelected"
+    >
+      <div v-if="selectedTile.city" class="mb-5">
+        <TileDetails
+          :city="selectedTile.city"
+          :owner="ownerName(selectedTile.id)"
+          :level="buildings[selectedTile.id] || 0"
+        />
+      </div>
+      <div v-else class="mb-4 overflow-hidden rounded-xl bg-[#eaf0df]">
+        <Landscape small />
+      </div>
+
+      <template v-if="selectedTile.kind === 'city' && active.pos === selectedTile.id && phase === 'done' && owners[selectedTile.id] === undefined">
+        <div v-if="auction" class="space-y-2">
+          <p class="mb-3 text-sm">Giá khởi điểm: {{ formatMoney(selectedTile.price * 0.8) }}. Chọn người nhận đấu giá:</p>
+          <button
+            v-for="(player, index) in players"
+            :key="player.name"
+            type="button"
+            :disabled="player.cash < selectedTile.price * 0.8"
+            :class="control"
+            class="w-full bg-[#e9efdf] px-3 text-sm font-semibold"
+            @click="buy(selectedTile.id, index, selectedTile.price * 0.8)"
+          >
+            {{ player.name }} · Trả {{ compactMoney(selectedTile.price * 0.8) }}
+          </button>
+        </div>
+        <div v-else class="flex gap-3">
+          <button
+            type="button"
+            :disabled="active.cash < selectedTile.price"
+            :class="control"
+            class="flex-1 bg-[#be5942] font-bold text-white"
+            @click="buy(selectedTile.id)"
+          >
+            Mua thành phố
+          </button>
+          <button
+            type="button"
+            :class="control"
+            class="flex-1 border border-[#d5dacb] font-semibold"
+            @click="auction = true"
+          >
+            Đấu giá
+          </button>
+        </div>
+      </template>
+
+      <button
+        v-if="selectedTile.kind === 'city' && owners[selectedTile.id] === turn && (buildings[selectedTile.id] || 0) < 3"
+        type="button"
+        :disabled="active.cash < selectedTile.price * 0.5"
+        :class="control"
+        class="mt-3 w-full bg-[#386b58] text-sm font-bold text-white"
+        @click="buildSelected"
+      >
+        Xây công trình · {{ compactMoney(selectedTile.price * 0.5) }}
+      </button>
+
+      <select
+        v-if="selectedTile.kind === 'travel' && active.pos === selectedTile.id && phase === 'done'"
+        aria-label="Chọn điểm bay"
+        class="min-h-11 w-full rounded-lg border p-2 text-sm"
+        value=""
+        @change="travelTo"
+      >
+        <option value="" disabled>Chọn thành phố muốn bay tới</option>
+        <option v-for="tile in tiles.filter((item) => item.kind === 'city')" :key="tile.id" :value="tile.id">
+          {{ tile.name }}
+        </option>
+      </select>
+
+      <p v-if="active.pos !== selectedTile.id" class="mt-3 text-center text-sm text-stone-600">
+        Ghé thăm điểm đến để đầu tư và khám phá.
+      </p>
+    </GameModal>
+
+    <GameModal v-if="card && currentTile" title="Một bất ngờ trên hành trình" @close="card = false">
+      <button
+        type="button"
+        class="flex min-h-64 w-full flex-col items-center justify-center gap-4 border-2 border-[#d5af65] bg-[#f6ebcd] p-7 text-center"
+        :class="control"
+        @click="flipCard"
+      >
+        <GameIcon :name="flipped ? 'gift' : 'star'" class="h-14 w-14 text-[#a77b33]" />
+        <b class="text-xl">
+          {{
+            flipped
+              ? currentTile.kind === 'event'
+                ? 'Hành lý quá cân!'
+                : currentTile.kind === 'challenge'
+                  ? 'Hoàn thành thử thách!'
+                  : 'Du lịch xanh, nhận quà!'
+              : 'Điều gì đang chờ bạn?'
+          }}
+        </b>
+        <span class="text-sm">
+          {{
+            flipped
+              ? currentTile.kind === 'event'
+                ? 'Trả thêm 300.000 ₫ phí hành lý.'
+                : currentTile.kind === 'challenge'
+                  ? 'Bạn nhận 200.000 ₫ cho chuyến đi.'
+                  : 'Nhận 500.000 ₫ từ quỹ du lịch xanh.'
+              : 'Nhấn để lật thẻ và khám phá'
+          }}
+        </span>
+      </button>
+    </GameModal>
+
+    <GameModal
+      v-if="panel"
+      :title="panel === 'settings' ? 'Cài đặt hành trình' : 'Trò chuyện cùng bạn bè'"
+      @close="panel = null"
+    >
+      <template v-if="panel === 'settings'">
+        <button
+          type="button"
+          :aria-pressed="sound"
+          :class="control"
+          class="flex w-full items-center justify-between bg-[#edf1e5] px-4 text-sm"
+          @click="sound = !sound"
+        >
+          <span>Hiệu ứng giao diện</span>
+          <b>{{ sound ? 'Bật' : 'Tắt' }}</b>
+        </button>
+        <p class="mt-4 text-sm leading-relaxed text-stone-600">
+          Bản chơi thử trên thiết bị này. Bốn người chơi luân phiên dùng chung màn hình; chưa có kết nối nhiều người trực tuyến.
+        </p>
+      </template>
+      <template v-else>
+        <div class="mb-4 max-h-60 space-y-3 overflow-auto">
+          <p v-for="(text, index) in messages" :key="`${index}-${text}`" class="rounded-xl bg-[#edf1e5] p-3 text-sm">
+            {{ text }}
+          </p>
+        </div>
+        <form class="flex gap-2" @submit.prevent="submitMessage">
+          <label class="sr-only" for="chat-message">Tin nhắn</label>
+          <input
+            id="chat-message"
+            v-model="message"
+            aria-label="Tin nhắn"
+            placeholder="Gửi lời chào…"
+            class="min-h-11 min-w-0 flex-1 rounded-xl border border-stone-300 px-3 text-sm focus-visible:outline-teal-700"
+          />
+          <button type="submit" :class="control" class="bg-[#386b58] px-4 text-sm text-white">Gửi</button>
+        </form>
+        <p class="mt-3 text-xs text-stone-600">Trò chuyện mẫu, chỉ hiển thị trong phiên này.</p>
+      </template>
+    </GameModal>
+
+    <aside
+      v-if="hovered && hoveredTile?.city && !selectedTile && !panel && !card"
+      :aria-label="`Chi tiết ${hoveredTile.name}`"
+      :style="{ left: `${hovered.x}px`, top: `${hovered.y}px` }"
+      class="fixed z-40 max-h-[calc(100dvh-24px)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border border-[#d8dece] bg-[#fffdf7] p-4 shadow-2xl"
+      @pointerenter="keepPreview"
+      @pointerleave="closePreview"
+    >
+      <div class="mb-2 flex items-center justify-between">
+        <span class="text-xs font-semibold text-stone-600">KHÁM PHÁ ĐIỂM ĐẾN</span>
+        <button
+          type="button"
+          aria-label="Đóng xem nhanh"
+          :class="control"
+          class="w-11 text-xl"
+          @click="hovered = null"
+        >
+          ×
+        </button>
+      </div>
+      <TileDetails
+        :city="hoveredTile.city"
+        :owner="ownerName(hoveredTile.id)"
+        :level="buildings[hoveredTile.id] || 0"
+      />
+      <button
+        type="button"
+        :class="control"
+        class="mt-3 w-full bg-[#386b58] text-sm font-bold text-white"
+        @click="selectTile(hoveredTile.id)"
+      >
+        Mở thẻ thành phố
+      </button>
+    </aside>
   </div>
 </template>
