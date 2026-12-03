@@ -1,0 +1,26 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model BoardTile {
+  id          Int     @id
+  name        String
+  shortName   String?
+  subtitle    String?
+  kind        String
+  region      String?
+  price       Int?
+  owner       String?
+  row         Int
+  column      Int
+  description String?
+  landmark    String?
+  specialty   String?
+  effect      String?
+  rentLevels  Json?
+}
