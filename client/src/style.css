@@ -6,6 +6,8 @@
 }
 
 :root {
+  --header-h: 64px;
+  --players-bar-h: 62px;
   font-family: 'Be Vietnam Pro', 'Segoe UI', sans-serif;
   color: #31463d;
   background: #f7f5ee;

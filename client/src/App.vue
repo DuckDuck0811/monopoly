@@ -58,6 +58,8 @@ const {
 } = useLobby()
 
 const lobbyTokens = ['hat', 'bike', 'boat', 'lantern']
+const selectedPlayerIndex = ref(null)
+const showBackToLobbyConfirm = ref(false)
 
 function handleCreateRoom(name) {
   createRoom(name)
@@ -563,72 +565,36 @@ onBeforeUnmount(() => {
       @leave-room="leaveToEntry"
     />
 
-    <main v-else class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 lg:py-3 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
-      <aside :class="mobileTab === 'players' ? 'block' : 'hidden'" class="min-w-0 lg:block">
-        <div class="mb-5 flex items-center justify-between">
-          <h2 class="text-base font-bold">Nhà đầu tư</h2>
-          <span class="rounded-md bg-[#e9ede4] px-2 py-1 text-xs font-semibold">4 / 4</span>
-        </div>
-
-        <div class="space-y-3">
-          <section
+    <main v-else class="mx-auto grid max-w-[1600px] items-start gap-4 px-2 py-3 lg:items-stretch lg:h-[calc(100dvh-var(--header-h))] lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_280px] lg:overflow-hidden lg:px-3 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-5">
+      <section :class="mobileTab === 'board' || mobileTab === 'players' ? 'block' : 'hidden'" class="game-column min-w-0 lg:flex lg:flex-1 lg:flex-col lg:min-h-0">
+        <div class="players-bar mb-2.5 flex shrink-0 gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-4 lg:overflow-visible lg:pb-0" aria-label="Thanh người chơi">
+          <button
             v-for="(player, index) in players"
             :key="player.name"
-            class="relative rounded-2xl border p-4"
-            :class="turn === index ? 'border-[#d68e64] bg-[#fff9ed] shadow-[0_4px_16px_#bd885813]' : 'border-[#e4e6dc] bg-[#fffdf8]'"
+            type="button"
+            class="flex min-w-[180px] shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition hover:brightness-95 lg:min-w-0"
+            :class="turn === index ? 'border-[#c95442] bg-[#fff5f0] shadow-sm' : 'border-[#e4e6dc] bg-[#fffdf8]'"
+            @click="selectedPlayerIndex = index"
           >
-            <div v-if="turn === index" class="mb-3 flex items-center gap-2 text-xs font-bold text-[#a85632]">
-              <span class="h-1.5 w-1.5 rounded-full bg-[#bc6c42]"></span>
-              ĐANG TỚI LƯỢT
-              <span class="ml-auto">•••</span>
-            </div>
-            <div class="flex items-center gap-3">
-        <button
-          v-if="room.status === 'playing'"
-          type="button"
-          class="rounded-xl border border-[#d5dfd0] bg-[#f4f7f0] px-3 py-2 text-xs font-semibold text-[#2f493b] hover:bg-[#e8eee1]"
-          @click="backToLobby"
-        >
-          Về phòng chờ
-        </button>
-              <div
-                :style="{ backgroundColor: `${colors[index]}20`, color: colors[index] }"
-                class="flex h-11 w-11 items-center justify-center rounded-full border border-white text-sm font-bold"
-              >
-                {{ player.initials }}
+            <span
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+              :style="{ backgroundColor: colors[index] }"
+            >
+              <GameIcon :name="player.token" class="h-4 w-4" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate text-xs font-bold text-[#213529]">{{ player.name }}</span>
+                <span v-if="player.isBot" class="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">Bot</span>
+                <span v-if="turn === index" class="rounded bg-[#c95442] px-1.5 py-0.5 text-[10px] font-bold text-white">Lượt</span>
               </div>
-              <div class="min-w-0">
-                <h3 class="text-sm font-bold">
-                  {{ player.name }} <span v-if="index === 0" class="ml-1 text-xs font-normal text-stone-600">(Bạn)</span>
-                </h3>
-                <p class="mt-1 text-xs text-stone-600">{{ player.label }}</p>
+              <div class="mt-0.5 flex items-center justify-between text-[11px] text-stone-600">
+                <span class="font-semibold text-[#34745d]">{{ formatMoney(player.cash) }}</span>
+                <span>{{ ownedCount(index) }} TP</span>
               </div>
-              <span class="ml-auto" :style="{ color: colors[index] }">
-                <GameIcon :name="player.token" />
-              </span>
             </div>
-            <div class="mt-4 border-t border-[#e8e7dc] pt-3">
-              <p class="text-lg font-extrabold tracking-tight">{{ formatMoney(player.cash) }}</p>
-              <p class="mt-1 flex items-center gap-1.5 text-xs text-stone-600">
-                <GameIcon name="home" class="h-3.5 w-3.5" />
-                {{ ownedCount(index) }} thành phố sở hữu
-              </p>
-            </div>
-          </section>
+          </button>
         </div>
-
-        <div class="mt-5 rounded-2xl border border-dashed border-[#d5d9c9] p-4 lg:hidden">
-          <div class="mb-2 flex items-center gap-2 text-sm font-bold">
-            <GameIcon name="star" class="h-4 w-4 text-[#ad7c28]" />
-            Mẹo nhỏ trên hành trình
-          </div>
-          <p class="text-sm leading-relaxed text-stone-600">
-            Sở hữu các thành phố cùng miền để tạo nên đế chế du lịch của bạn!
-          </p>
-        </div>
-      </aside>
-
-      <section :class="mobileTab === 'board' ? 'block' : 'hidden'" class="min-w-0 lg:block">
         <div v-if="loading" class="grid min-h-64 place-items-center rounded-2xl bg-white text-stone-600" role="status">
           Đang tải bàn cờ…
         </div>
@@ -656,7 +622,7 @@ onBeforeUnmount(() => {
         />
       </section>
 
-      <aside :class="mobileTab === 'actions' ? 'block' : 'hidden'" class="min-w-0 space-y-5 lg:block">
+      <aside :class="mobileTab === 'actions' ? 'block' : 'hidden'" class="min-w-0 space-y-5 lg:block lg:min-h-0 lg:overflow-y-auto">
         <section class="rounded-2xl border border-[#e1e5d9] bg-[#fffdf8] p-5">
           <h2 class="flex items-center gap-2 font-bold">
             <GameIcon name="flag" class="h-4 w-4 text-[#a27848]" />
@@ -959,5 +925,81 @@ onBeforeUnmount(() => {
         Mở thẻ thành phố
       </button>
     </aside>
+
+    <div
+      v-if="selectedPlayerIndex !== null && players[selectedPlayerIndex]"
+      class="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      @click.self="selectedPlayerIndex = null"
+    >
+      <div class="w-full max-w-sm rounded-2xl border border-[#dce1d1] bg-[#fffefa] p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-3 border-b border-[#e8e7dc] pb-3">
+          <div class="flex items-center gap-2.5">
+            <span
+              class="flex h-9 w-9 items-center justify-center rounded-full text-white"
+              :style="{ backgroundColor: colors[selectedPlayerIndex] }"
+            >
+              <GameIcon :name="players[selectedPlayerIndex].token" class="h-4 w-4" />
+            </span>
+            <div>
+              <h3 class="text-sm font-bold text-[#213529]">{{ players[selectedPlayerIndex].name }}</h3>
+              <p class="text-xs text-stone-600">{{ formatMoney(players[selectedPlayerIndex].cash) }}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="rounded-lg px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+            @click="selectedPlayerIndex = null"
+          >
+            Đóng
+          </button>
+        </div>
+        <div class="mt-3">
+          <p class="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Thành phố sở hữu ({{ ownedCount(selectedPlayerIndex) }})
+          </p>
+          <ul v-if="ownedCount(selectedPlayerIndex) > 0" class="mt-2 max-h-48 space-y-1.5 overflow-y-auto text-xs text-[#2f493b]">
+            <li
+              v-for="tile in tiles.filter((t) => owners[t.id] === selectedPlayerIndex)"
+              :key="tile.id"
+              class="flex items-center justify-between rounded-lg bg-[#f4f7f0] px-2.5 py-1.5"
+            >
+              <span class="font-semibold">{{ tile.name }}</span>
+              <span class="text-stone-600">{{ formatMoney(tile.price || 0) }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-xs text-stone-500">Chưa sở hữu thành phố nào.</p>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="showBackToLobbyConfirm"
+      class="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="w-full max-w-sm rounded-2xl border border-[#dce1d1] bg-[#fffefa] p-5 shadow-xl">
+        <h3 class="text-base font-bold text-[#274c3d]">Rời ván và về phòng chờ?</h3>
+        <p class="mt-1.5 text-sm text-stone-600">Tiến trình ván hiện tại sẽ tạm dừng khi quay lại phòng chờ.</p>
+        <div class="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            class="rounded-xl border border-[#d5dfd0] bg-[#f4f7f0] px-4 py-2 text-xs font-semibold text-[#2f493b]"
+            @click="showBackToLobbyConfirm = false"
+          >
+            Ở lại
+          </button>
+          <button
+            type="button"
+            class="rounded-xl bg-[#c95442] px-4 py-2 text-xs font-semibold text-white"
+            @click="showBackToLobbyConfirm = false; backToLobby()"
+          >
+            Về phòng chờ
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
