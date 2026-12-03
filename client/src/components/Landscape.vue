@@ -4,6 +4,10 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  sun: {
+    type: Boolean,
+    default: true,
+  },
 })
 </script>
 
@@ -15,7 +19,7 @@ defineProps({
     class="w-full"
     :class="small ? 'h-36' : 'h-full'"
   >
-    <circle cx="475" cy="70" r="40" fill="#f3c965" />
+    <circle v-if="sun" cx="475" cy="70" r="40" fill="#f3c965" />
     <path
       d="M0 225 75 130l60 64 62-100 93 131 67-67 100 87 90-85 93 77v93H0Z"
       fill="#b6ceba"

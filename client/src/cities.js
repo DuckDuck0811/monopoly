@@ -4,7 +4,7 @@ export const cities = [
     name: 'Hà Nội', tagline: 'Phở · Ngàn năm', landmark: 'Hồ Gươm', region: 'Bắc', price: 3200000,
     effect: 'Thu thêm phí vào dịp lễ.', specialty: 'Phở Hà Nội',
     description: 'Thủ đô ngàn năm soi bóng bên Hồ Gươm, lưu giữ những con phố cổ và nhịp sống thanh lịch.',
-    shape: 'M5 21V11h14v10M3 11l9-5 9 5M7 6l5-4 5 4M10 21v-5h4v5M8 12v2m8-2v2',
+    shape: 'M2 21h20M3 19c2-1 4-1 6 0s4 1 6 0 4-1 6 0M9 18v-8h6v8M7 10l5-4 5 4M10 10V8h4v2M12 6V3',
   },
   {
     name: 'Hải Phòng', tagline: 'Cảng biển', landmark: 'Cảng Hải Phòng', region: 'Bắc', price: 2200000,
@@ -64,7 +64,7 @@ export const cities = [
     name: 'Hội An', tagline: 'Phố cổ đèn lồng', landmark: 'Chùa Cầu', region: 'Trung', price: 2200000,
     effect: 'Thu phí cao vào ban đêm.', specialty: 'Cao lầu',
     description: 'Phố cổ tường vàng lung linh đèn lồng bên sông Hoài, với Chùa Cầu nối những nhịp ký ức.',
-    shape: 'M2 19q10-5 20 0M3 16h18V9H3ZM1 9l5-4h12l5 4M6 10v6m6-6v6m6-6v6M5 18v4m14-4v4',
+    shape: 'M9 4h6m-3-2v2M7 7h10l-1.5 10h-7ZM8.5 17h7m-5.5 2h4m-2-2v3M5 10h14',
   },
   {
     name: 'Quy Nhơn', tagline: 'Biển xanh', landmark: 'Kỳ Co', region: 'Trung', price: 1800000,

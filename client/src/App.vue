@@ -6,13 +6,14 @@ import GameIcon from './components/GameIcon.vue'
 import GameModal from './components/GameModal.vue'
 import Landscape from './components/Landscape.vue'
 import TileDetails from './components/TileDetails.vue'
+import { arrangeBoardTiles } from './utils/arrangeTiles.js'
 
 const colors = ['#d45d47', '#258c80', '#d69a30', '#7276b0']
 const initialPlayers = [
-  { name: 'Minh Anh', initials: 'MA', cash: 12800000, pos: 0, token: 'hat', label: 'Bạn', skip: false },
-  { name: 'Hoàng Nam', initials: 'HN', cash: 10200000, pos: 14, token: 'bike', label: 'Nhà đầu tư', skip: false },
-  { name: 'Thùy Linh', initials: 'TL', cash: 14600000, pos: 26, token: 'boat', label: 'Nhà khám phá', skip: false },
-  { name: 'Quốc Bảo', initials: 'QB', cash: 8600000, pos: 8, token: 'lantern', label: 'Lữ khách', skip: false },
+  { name: 'Minh Anh', initials: 'MA', cash: 12800000, pos: 0, token: 'hat', label: 'Bạn', isBot: false, skip: false },
+  { name: 'Hoàng Nam', initials: 'HN', cash: 10200000, pos: 14, token: 'bike', label: 'Nhà đầu tư', isBot: true, skip: false },
+  { name: 'Thùy Linh', initials: 'TL', cash: 14600000, pos: 26, token: 'boat', label: 'Nhà khám phá', isBot: true, skip: false },
+  { name: 'Quốc Bảo', initials: 'QB', cash: 8600000, pos: 8, token: 'lantern', label: 'Lữ khách', isBot: true, skip: false },
 ]
 const playerIndexByName = new Map(initialPlayers.map((player, index) => [player.name, index]))
 const iconsByKind = {
@@ -62,6 +63,7 @@ const logs = ref([
 ])
 const nextLogId = ref(4)
 const hoverTimer = ref(null)
+const botTimer = ref(null)
 const timers = []
 
 const savedMessages = (() => {
@@ -80,6 +82,13 @@ const currentTile = computed(() => tiles.value.find((tile) => tile.id === active
 const selectedTile = computed(() => tiles.value.find((tile) => tile.id === selected.value) ?? null)
 const hoveredTile = computed(() => tiles.value.find((tile) => tile.id === hovered.value?.id) ?? null)
 const isMyTurn = computed(() => turn.value === 0)
+const boardTiles = computed(() => {
+  const positions = new Map(
+    arrangeBoardTiles(tiles.value).map(({ id, row, column }) => [id, { row, column }]),
+  )
+
+  return tiles.value.map((tile) => ({ ...tile, ...positions.get(tile.id) }))
+})
 const canBuy = computed(
   () =>
     phase.value === 'done' &&
@@ -99,6 +108,8 @@ function normalizeTile(tile) {
     ...tile,
     kind,
     city,
+    landmark: city?.landmark ?? tile.landmark,
+    subtitle: tile.subtitle ?? city?.tagline,
     icon: tile.name === 'Sân bay' ? 'plane' : iconsByKind[kind] ?? 'star',
   }
 }
@@ -245,7 +256,7 @@ function roll() {
         addLog(`${currentPlayer.name} tới ${tile.name}.`)
 
         if (tile.kind === 'city') {
-          selectTile(position)
+          if (!currentPlayer.isBot) selectTile(position)
           const ownerIndex = owners.value[position]
           if (ownerIndex !== undefined && ownerIndex !== currentTurn) {
             const rent = tile.price * 0.15 * (1 + (buildings.value[position] || 0))
@@ -256,7 +267,8 @@ function roll() {
         } else if (['chance', 'event', 'challenge'].includes(tile.kind)) {
           selected.value = null
           flipped.value = false
-          card.value = true
+          if (currentPlayer.isBot) applyCardReward()
+          else card.value = true
         } else if (tile.kind === 'tax') {
           changeCash(currentTurn, -500000)
           addLog(`${currentPlayer.name} đóng phí 500.000 ₫.`)
@@ -268,7 +280,7 @@ function roll() {
             index === currentTurn ? { ...player, skip: true } : player,
           )
         } else if (tile.kind === 'travel') {
-          selectTile(position)
+          if (!currentPlayer.isBot) selectTile(position)
         }
       }, 650 + step * 190),
     )
@@ -296,6 +308,26 @@ function nextTurn() {
   closeSelected()
 }
 
+function finishBotTurn() {
+  if (!active.value?.isBot || phase.value !== 'done') return
+
+  const tile = currentTile.value
+  if (tile?.kind === 'city' && owners.value[tile.id] === undefined && active.value.cash >= tile.price) {
+    buy(tile.id)
+  } else if (tile?.kind === 'travel') {
+    const destinations = tiles.value.filter((destination) => destination.kind === 'city')
+    const destination = destinations[Math.floor(Math.random() * destinations.length)]
+    if (destination) {
+      players.value = players.value.map((player, index) =>
+        index === turn.value ? { ...player, pos: destination.id } : player,
+      )
+      addLog(`${active.value.name} bay tới ${destination.name}.`)
+    }
+  }
+
+  nextTurn()
+}
+
 function buildSelected() {
   const tile = selectedTile.value
   if (!tile || owners.value[tile.id] !== turn.value || (buildings.value[tile.id] || 0) >= 3) return
@@ -317,10 +349,8 @@ function travelTo(event) {
   selected.value = position
 }
 
-function flipCard() {
-  if (flipped.value || !currentTile.value) return
-
-  flipped.value = true
+function applyCardReward() {
+  if (!currentTile.value) return
   const amount =
     currentTile.value.kind === 'event'
       ? -300000
@@ -329,6 +359,13 @@ function flipCard() {
         : 500000
   changeCash(turn.value, amount)
   addLog(`${active.value.name} rút thẻ: ${amount > 0 ? 'nhận' : 'trả'} ${formatMoney(Math.abs(amount))}.`)
+}
+
+function flipCard() {
+  if (flipped.value || !currentTile.value) return
+
+  flipped.value = true
+  applyCardReward()
 }
 
 function submitMessage() {
@@ -358,6 +395,21 @@ watch(
   { deep: true },
 )
 
+watch([turn, phase, loading], ([playerTurn, currentPhase, isLoading]) => {
+  if (botTimer.value !== null) {
+    clearTimeout(botTimer.value)
+    botTimer.value = null
+  }
+
+  if (isLoading || !players.value[playerTurn]?.isBot) return
+
+  if (currentPhase === 'ready') {
+    botTimer.value = window.setTimeout(roll, 900)
+  } else if (currentPhase === 'done') {
+    botTimer.value = window.setTimeout(finishBotTurn, 700)
+  }
+})
+
 onMounted(() => {
   loadBoard()
   document.addEventListener('keydown', closeHoverOnEscape)
@@ -368,22 +420,23 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', closeHoverOnEscape)
   window.removeEventListener('resize', closeHoverOnResize)
   keepPreview()
+  if (botTimer.value !== null) clearTimeout(botTimer.value)
   timers.forEach(clearTimeout)
 })
 </script>
 
 <template>
   <div class="min-h-screen overflow-x-hidden bg-[#f7f5ee] font-sans text-[#31463d]">
-    <header class="flex h-22 items-center justify-between border-b border-[#e4e6db] bg-[#fffdf8] px-5 lg:px-9">
+    <header class="flex h-16 items-center justify-between border-b border-[#e4e6db] bg-[#fffdf8] px-5 lg:px-9">
       <a href="/" class="flex items-center gap-3" aria-label="Bàn cờ Việt Nam" @click.prevent>
-        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#c9513c] text-[#ffedb9] shadow-sm">
-          <GameIcon name="flag" class="h-7 w-7" />
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c9513c] text-[#ffedb9] shadow-sm">
+          <GameIcon name="flag" class="h-6 w-6" />
         </div>
-        <div>
-          <h1 class="text-xl font-extrabold tracking-tight">
+        <div class="flex items-baseline gap-2">
+          <h1 class="text-lg font-extrabold tracking-tight">
             Bàn cờ <span class="text-[#c6533e]">Việt Nam</span>
           </h1>
-          <p class="mt-1 hidden text-xs tracking-[.16em] text-stone-600 sm:block">
+          <p class="hidden text-[10px] tracking-[.12em] text-stone-600 xl:block">
             ĐI MUÔN NƠI · XÂY CƠ NGHIỆP
           </p>
         </div>
@@ -442,7 +495,7 @@ onBeforeUnmount(() => {
       </button>
     </nav>
 
-    <main class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
+    <main class="mx-auto grid max-w-[1600px] items-start gap-5 px-4 py-6 lg:grid-cols-[216px_minmax(0,1fr)_244px] lg:px-7 lg:py-3 xl:grid-cols-[232px_minmax(0,1fr)_260px] xl:gap-6">
       <aside :class="mobileTab === 'players' ? 'block' : 'hidden'" class="min-w-0 lg:block">
         <div class="mb-5 flex items-center justify-between">
           <h2 class="text-base font-bold">Nhà đầu tư</h2>
@@ -488,7 +541,7 @@ onBeforeUnmount(() => {
           </section>
         </div>
 
-        <div class="mt-5 rounded-2xl border border-dashed border-[#d5d9c9] p-4">
+        <div class="mt-5 rounded-2xl border border-dashed border-[#d5d9c9] p-4 lg:hidden">
           <div class="mb-2 flex items-center gap-2 text-sm font-bold">
             <GameIcon name="star" class="h-4 w-4 text-[#ad7c28]" />
             Mẹo nhỏ trên hành trình
@@ -511,13 +564,13 @@ onBeforeUnmount(() => {
         </div>
         <GameBoard
           v-else
-          :tiles="tiles"
+          :tiles="boardTiles"
           :players="players"
           :owners="owners"
-          :buildings="buildings"
           :colors="colors"
           :active="active"
           :turn="turn"
+          :selected="selected"
           :dice="dice"
           :phase="phase"
           :sound="sound"
@@ -540,7 +593,7 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            :disabled="phase !== 'ready' || loading"
+            :disabled="!isMyTurn || phase !== 'ready' || loading"
             :class="control"
             class="flex w-full items-center justify-center gap-2 bg-[#c35a42] px-3 py-3 font-bold text-white shadow-[0_3px_0_#a84733]"
             @click="roll"
@@ -555,14 +608,20 @@ onBeforeUnmount(() => {
             </svg>
             {{ phase === 'rolling' ? 'Đang di chuyển…' : 'Tung xúc xắc' }}
           </button>
-          <p class="mb-5 mt-3 text-center text-xs text-stone-600">
-            {{ phase === 'ready' ? 'May mắn đang chờ phía trước!' : `Kết quả: ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]} bước` }}
+          <p class="mb-5 mt-3 text-center text-xs text-stone-600" aria-live="polite">
+            {{
+              !isMyTurn
+                ? `Đang chờ ${active.name} ...`
+                : phase === 'ready'
+                  ? 'May mắn đang chờ phía trước!'
+                  : `Kết quả: ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]} bước`
+            }}
           </p>
 
           <div class="grid grid-cols-2 gap-2">
             <button
               type="button"
-              :disabled="!canBuy || active.cash < currentTile?.price"
+              :disabled="!isMyTurn || !canBuy || active.cash < currentTile?.price"
               :class="control"
               class="flex items-center justify-center gap-2 border border-[#cedace] bg-[#edf3e8] text-sm font-semibold"
               @click="buy(currentTile.id)"
@@ -572,7 +631,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :disabled="!canBuy"
+              :disabled="!isMyTurn || !canBuy"
               :class="control"
               class="border border-[#dedfd5] text-sm font-semibold"
               @click="nextTurn"
@@ -582,7 +641,7 @@ onBeforeUnmount(() => {
           </div>
           <button
             type="button"
-            :disabled="phase !== 'done'"
+            :disabled="!isMyTurn || phase !== 'done'"
             :class="control"
             class="mt-3 flex w-full items-center justify-center gap-2 bg-[#386b58] text-sm font-semibold text-white"
             @click="nextTurn"
@@ -627,7 +686,7 @@ onBeforeUnmount(() => {
       </aside>
     </main>
 
-    <footer class="mx-auto flex max-w-[1544px] flex-wrap items-center justify-between gap-3 border-t border-[#e2e4d8] px-5 py-4 text-xs text-stone-600">
+    <footer class="mx-auto flex max-w-[1544px] flex-wrap items-center justify-between gap-3 border-t border-[#e2e4d8] px-5 py-4 text-xs text-stone-600 lg:hidden">
       <span>Mỗi điểm đến, một cơ hội. Mỗi hành trình, một câu chuyện.</span>
       <span class="flex items-center gap-2">
         <GameIcon name="flag" class="h-3.5 w-3.5 text-[#b75942]" />
@@ -651,7 +710,7 @@ onBeforeUnmount(() => {
         <Landscape small />
       </div>
 
-      <template v-if="selectedTile.kind === 'city' && active.pos === selectedTile.id && phase === 'done' && owners[selectedTile.id] === undefined">
+      <template v-if="isMyTurn && selectedTile.kind === 'city' && active.pos === selectedTile.id && phase === 'done' && owners[selectedTile.id] === undefined">
         <div v-if="auction" class="space-y-2">
           <p class="mb-3 text-sm">Giá khởi điểm: {{ formatMoney(selectedTile.price * 0.8) }}. Chọn người nhận đấu giá:</p>
           <button
@@ -688,7 +747,7 @@ onBeforeUnmount(() => {
       </template>
 
       <button
-        v-if="selectedTile.kind === 'city' && owners[selectedTile.id] === turn && (buildings[selectedTile.id] || 0) < 3"
+        v-if="isMyTurn && selectedTile.kind === 'city' && owners[selectedTile.id] === turn && (buildings[selectedTile.id] || 0) < 3"
         type="button"
         :disabled="active.cash < selectedTile.price * 0.5"
         :class="control"
@@ -699,7 +758,7 @@ onBeforeUnmount(() => {
       </button>
 
       <select
-        v-if="selectedTile.kind === 'travel' && active.pos === selectedTile.id && phase === 'done'"
+        v-if="isMyTurn && selectedTile.kind === 'travel' && active.pos === selectedTile.id && phase === 'done'"
         aria-label="Chọn điểm bay"
         class="min-h-11 w-full rounded-lg border p-2 text-sm"
         value=""
@@ -766,7 +825,7 @@ onBeforeUnmount(() => {
           <b>{{ sound ? 'Bật' : 'Tắt' }}</b>
         </button>
         <p class="mt-4 text-sm leading-relaxed text-stone-600">
-          Bản chơi thử trên thiết bị này. Bốn người chơi luân phiên dùng chung màn hình; chưa có kết nối nhiều người trực tuyến.
+          Bạn chơi cùng 3 bot tự động trên thiết bị này; ván chơi chưa được đồng bộ với phòng trực tuyến.
         </p>
       </template>
       <template v-else>
