@@ -68,13 +68,15 @@ const dotPositions = {
       <span class="hidden text-xs text-stone-600 xl:block">40 điểm đến · Vạn cơ hội</span>
     </div>
 
-    <div class="overflow-x-auto rounded-[24px] border border-[#dce1d1] bg-[#e5ebdc] p-2 shadow-[0_8px_30px_#3d513714] xl:p-2.5">
-      <div class="relative grid aspect-square min-w-[660px] grid-cols-11 grid-rows-11 gap-[3px]">
+    <div class="rounded-[24px] border border-[#dce1d1] bg-[#e5ebdc] p-2 shadow-[0_8px_30px_#3d513714] xl:p-2.5">
+      <div
+        class="mx-auto grid aspect-[13/9] w-full max-h-[calc(100vh-120px)] min-h-0 min-w-0 grid-cols-[repeat(13,1fr)] grid-rows-[repeat(9,1fr)] gap-[4px]"
+      >
         <div
-          style="grid-row: 2 / 11; grid-column: 2 / 11"
-          class="relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-[#d1ddc9] bg-[#eef2e2]"
+          style="grid-row: 2 / 9; grid-column: 2 / 13"
+          class="relative flex min-h-0 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-[#d1ddc9] bg-[#eef2e2] p-3"
         >
-          <svg viewBox="0 0 400 500" aria-hidden="true" class="absolute right-[12%] top-[4%] h-[80%] w-[55%] text-[#d7e2c9]">
+          <svg viewBox="0 0 400 500" aria-hidden="true" class="pointer-events-none absolute left-[6%] top-[6%] h-[82%] w-[40%] text-[#d7e2c9]">
             <path
               d="m85 15 60 15 30-14 22 36-12 24 35 30-12 25 19 29-4 35 23 40 8 42 31 30 18 45-4 47-29 40-43 27-33 34-27-5 20-40 41-39 17-38-9-31-30-39-24-53-23-38-27-32-16-45-30-14-31-20-25-1-18-29 20-30Z"
               fill="currentColor"
@@ -120,15 +122,11 @@ const dotPositions = {
             </div>
           </div>
 
-          <p aria-live="polite" class="relative z-10 mt-5 text-xs text-[#596b52]">
+          <p v-if="phase !== 'idle'" aria-live="polite" class="relative z-10 mt-3 text-xs text-[#596b52]">
             {{
               phase === 'rolling'
                 ? 'Đang vi vu đến điểm dừng mới…'
-                : phase === 'done'
-                  ? `Bạn đã tới ${active.pos >= 0 ? tiles.find((tile) => tile.id === active.pos)?.name : ''}`
-                  : turn === 0
-                    ? 'Tung xúc xắc để bắt đầu chuyến đi!'
-                    : `Chờ ${active.name} · Bấm tung để chơi hộ`
+                : `Bạn đã tới ${active.pos >= 0 ? tiles.find((tile) => tile.id === active.pos)?.name : ''}`
             }}
           </p>
 
