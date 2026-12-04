@@ -16,6 +16,10 @@ app.get('/api/board/tiles', async (req, res) => {
     orderBy: { id: 'asc' },
   });
 
+  if (tiles.length !== 40 || tiles.filter((tile) => tile.kind === 'city').length !== 22) {
+    return res.status(503).json({ error: 'Board data is incomplete. Run the database seed.' });
+  }
+
   res.json(tiles);
 });
 
