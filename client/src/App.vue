@@ -2,18 +2,20 @@
 import { computed, onMounted, ref } from 'vue'
 import GameBoard from './components/GameBoard.vue'
 import TileDetails from './components/TileDetails.vue'
+import { TOKENS } from './data/tokens'
 import { arrangeBoardTiles } from './utils/arrangeTiles'
 
 const tiles = ref([])
 const loading = ref(true)
 const error = ref('')
 const selectedTileId = ref(null)
+const failedChipTokens = ref({})
 
 const players = ref([
-  { name: 'Minh Anh', initials: 'MA', hex: '#c95442', symbol: '★', cash: 12800000, places: 3, position: 0, isBot: false },
-  { name: 'Hoàng Nam', initials: 'HN', hex: '#3b82f6', symbol: '◆', cash: 10200000, places: 2, position: 0, isBot: true },
-  { name: 'Quốc Bảo', initials: 'QB', hex: '#d29a4d', symbol: '▲', cash: 8600000, places: 2, position: 0, isBot: true },
-  { name: 'Thùy Linh', initials: 'TL', hex: '#8b5cf6', symbol: '●', cash: 14600000, places: 4, position: 0, isBot: true },
+  { name: 'Minh Anh', initials: 'MA', tokenId: TOKENS[0].id, imageSrc: TOKENS[0].imageSrc, tokenAlt: TOKENS[0].alt, hex: TOKENS[0].hex, symbol: TOKENS[0].symbol, cash: 12800000, places: 3, position: 0, isBot: false },
+  { name: 'Hoàng Nam', initials: 'HN', tokenId: TOKENS[1].id, imageSrc: TOKENS[1].imageSrc, tokenAlt: TOKENS[1].alt, hex: TOKENS[1].hex, symbol: TOKENS[1].symbol, cash: 10200000, places: 2, position: 0, isBot: true },
+  { name: 'Quốc Bảo', initials: 'QB', tokenId: TOKENS[2].id, imageSrc: TOKENS[2].imageSrc, tokenAlt: TOKENS[2].alt, hex: TOKENS[2].hex, symbol: TOKENS[2].symbol, cash: 8600000, places: 2, position: 0, isBot: true },
+  { name: 'Thùy Linh', initials: 'TL', tokenId: TOKENS[3].id, imageSrc: TOKENS[3].imageSrc, tokenAlt: TOKENS[3].alt, hex: TOKENS[3].hex, symbol: TOKENS[3].symbol, cash: 14600000, places: 4, position: 0, isBot: true },
 ])
 
 const currentPlayerIndex = ref(0)
@@ -48,11 +50,24 @@ function rollDice() {
   logs.value.unshift(`${currentPlayer.value.name} tung được ${d1} + ${d2} = ${d1 + d2}.`)
 }
 
-function movePlayer() {
-  if (!hasRolled.value || tiles.value.length === 0) return
+const isMoving = ref(false)
+
+async function movePlayer() {
+  if (!hasRolled.value || tiles.value.length === 0 || isMoving.value) return
+  isMoving.value = true
   const steps = dice.value[0] + dice.value[1]
   const player = players.value[currentPlayerIndex.value]
-  player.position = (player.position + steps) % tiles.value.length
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  if (reduceMotion) {
+    player.position = (player.position + steps) % tiles.value.length
+  } else {
+    for (let i = 0; i < steps; i += 1) {
+      player.position = (player.position + 1) % tiles.value.length
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
+
   const landed = tiles.value[player.position]
   if (landed) {
     selectedTileId.value = landed.id
@@ -60,6 +75,7 @@ function movePlayer() {
   }
   hasRolled.value = false
   dice.value = [null, null]
+  isMoving.value = false
   currentPlayerIndex.value = (currentPlayerIndex.value + 1) % players.value.length
 }
 
@@ -105,7 +121,14 @@ onMounted(loadBoard)
             class="player-chip"
             :class="{ 'is-active': idx === currentPlayerIndex }"
           >
-            <span class="chip-token" :style="{ background: p.hex }">{{ p.symbol }}</span>
+            <img
+              v-if="p.imageSrc && !failedChipTokens[p.name]"
+              :src="p.imageSrc"
+              :alt="p.tokenAlt || p.name"
+              class="chip-token-img"
+              @error="failedChipTokens[p.name] = true"
+            />
+            <span v-else class="chip-token" :style="{ background: p.hex }">{{ p.symbol }}</span>
             <div class="chip-info">
               <div class="chip-name-row">
                 <strong>{{ p.name }}</strong>
@@ -239,6 +262,14 @@ onMounted(loadBoard)
   border-color: #c95442;
   background: #fff6f2;
   box-shadow: 0 3px 10px rgb(201 84 66 / 12%);
+}
+
+.chip-token-img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
 }
 
 .chip-token {

@@ -64,6 +64,7 @@ function getPlayersOnTile(index) {
           :tile="tile"
           :selected="tile.id === selectedTileId"
           :players-here="getPlayersOnTile(index)"
+          :active-player-name="currentPlayerName"
           :style="{ gridRow: tile.row, gridColumn: tile.column }"
           @select="$emit('select-tile', tile.id)"
         />

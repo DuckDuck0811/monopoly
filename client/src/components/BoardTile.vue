@@ -1,11 +1,18 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 const props = defineProps({
   tile: { type: Object, required: true },
   selected: { type: Boolean, default: false },
   playersHere: { type: Array, default: () => [] },
+  activePlayerName: { type: String, default: '' },
 })
+
+const failedTokens = ref({})
+
+function onTokenError(name) {
+  failedTokens.value[name] = true
+}
 
 defineEmits(['select'])
 
@@ -74,13 +81,24 @@ function formatCompactPrice(value) {
 
       <div class="tile-bottom-row">
         <div v-if="playersHere.length" class="player-tokens">
-          <span
-            v-for="p in playersHere"
-            :key="p.name"
-            class="player-token"
-            :style="{ background: p.hex }"
-            :title="p.name"
-          >{{ p.symbol }}</span>
+          <template v-for="p in playersHere" :key="p.name">
+            <img
+              v-if="p.imageSrc && !failedTokens[p.name]"
+              :src="p.imageSrc"
+              :alt="p.tokenAlt || p.name"
+              :title="p.name"
+              class="player-token-img"
+              :class="{ 'is-active-token': p.name === activePlayerName }"
+              @error="onTokenError(p.name)"
+            />
+            <span
+              v-else
+              class="player-token"
+              :class="{ 'is-active-token': p.name === activePlayerName }"
+              :style="{ background: p.hex }"
+              :title="p.name"
+            >{{ p.symbol }}</span>
+          </template>
         </div>
         <span v-if="tile.price" class="tile-price">{{ formatCompactPrice(tile.price) }}</span>
       </div>
@@ -92,13 +110,24 @@ function formatCompactPrice(value) {
         <strong class="tile-name tile-name--special">{{ displayName }}</strong>
       </div>
       <div v-if="playersHere.length" class="player-tokens">
-        <span
-          v-for="p in playersHere"
-          :key="p.name"
-          class="player-token"
-          :style="{ background: p.hex }"
-          :title="p.name"
-        >{{ p.symbol }}</span>
+        <template v-for="p in playersHere" :key="p.name">
+          <img
+            v-if="p.imageSrc && !failedTokens[p.name]"
+            :src="p.imageSrc"
+            :alt="p.tokenAlt || p.name"
+            :title="p.name"
+            class="player-token-img"
+            :class="{ 'is-active-token': p.name === activePlayerName }"
+            @error="onTokenError(p.name)"
+          />
+          <span
+            v-else
+            class="player-token"
+            :class="{ 'is-active-token': p.name === activePlayerName }"
+            :style="{ background: p.hex }"
+            :title="p.name"
+          >{{ p.symbol }}</span>
+        </template>
       </div>
     </template>
   </button>
@@ -225,6 +254,29 @@ function formatCompactPrice(value) {
   justify-content: center;
   gap: 2px;
   flex-wrap: wrap;
+}
+
+.player-token-img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  transition: transform 180ms ease;
+}
+
+.player-token-img.is-active-token {
+  transform: translateY(-2px) scale(1.1);
+  filter: drop-shadow(0 0 3px #c95442) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-token-img {
+    transition: none;
+  }
+
+  .player-token-img.is-active-token {
+    transform: none;
+  }
 }
 
 .player-token {
